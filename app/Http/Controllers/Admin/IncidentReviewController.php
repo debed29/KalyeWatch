@@ -52,7 +52,7 @@ class IncidentReviewController extends Controller
         $incidents = Incident::query()
             ->with([
                 'reporter:id,name,email',
-                'images:id,incident_id,path,mime_type,size_bytes',
+                'images:id,incident_id',
             ])
             ->whereIn('status', ['pending', 'under_review'])
             ->latest()

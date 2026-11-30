@@ -51,7 +51,7 @@ test('email can be verified', function () {
     expect($user->fresh()->hasVerifiedEmail())->toBeTrue();
 
     // Verification now redirects directly to the main dashboard.
-    $response->assertRedirect('/dashboard?verified=1');
+    $response->assertRedirect('/email/verified');
 });
 
 // An invalid email hash must not verify the account.
@@ -135,7 +135,7 @@ test('already verified user visiting verification link is redirected without fir
     $this
         ->actingAs($user)
         ->get($verificationUrl)
-        ->assertRedirect('/dashboard?verified=1');
+        ->assertRedirect('/email/verified');
 
     Event::assertNotDispatched(Verified::class);
 

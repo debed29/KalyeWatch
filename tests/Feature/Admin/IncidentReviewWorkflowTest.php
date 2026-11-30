@@ -3,6 +3,7 @@
 use App\Models\Incident;
 use App\Models\User;
 use App\Notifications\IncidentStatusUpdated;
+use Inertia\Testing\AssertableInertia as Assert;
 
 // Prepare an administrator, reporter, and pending incident for each test.
 beforeEach(function () {
@@ -31,6 +32,29 @@ beforeEach(function () {
     ]);
 
     $this->incident->save();
+});
+
+// Confirm that private evidence metadata is not sent to the browser.
+test('administrator incident queue does not expose private evidence metadata', function () {
+    $image = $this->incident->images()->create([
+        'path' => 'private/evidence.jpg',
+        'mime_type' => 'image/jpeg',
+        'size_bytes' => 12345,
+    ]);
+
+    $this->actingAs($this->admin)
+        ->get(route('admin.incidents.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/incidents/index')
+            ->has('incidents.data.0.images.0', fn (Assert $imageProps) => $imageProps
+                ->where('id', $image->id)
+                ->where('incident_id', $this->incident->id)
+                ->missing('path')
+                ->missing('mime_type')
+                ->missing('size_bytes')
+            )
+        );
 });
 
 test('administrator can mark a pending incident as under review', function () {

@@ -11,9 +11,6 @@ type Reporter = {
 type IncidentImage = {
     id: number;
     incident_id: number;
-    path: string;
-    mime_type: string;
-    size_bytes: number;
 };
 
 type Incident = {

@@ -3,13 +3,17 @@
 namespace App\Http\Controllers;
 
 use App\Models\Incident;
-use Carbon\Carbon;
 use Illuminate\Support\Facades\File;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class PublicSafetyMapController extends Controller
 {
+    /**
+     * Minimum number of incidents required before public disclosure.
+     */
+    private const MINIMUM_PUBLIC_GROUP_SIZE = 5;
+
     public function __invoke(): Response
     {
         // Load the street geometry prepared for Barangay Panghulo.
@@ -32,18 +36,18 @@ class PublicSafetyMapController extends Controller
             abort(500, 'The Panghulo street map data is invalid.');
         }
 
-        // Load verified incidents only.
-        // Exact coordinates and reporter information stay on the server.
+        // Retrieve verified incidents only.
+        // Exact coordinates, dates, descriptions, and reporter information
+        // are not included in the public response.
         $incidents = Incident::query()
             ->where('status', 'verified')
             ->get([
                 'location_description',
                 'category',
                 'severity',
-                'incident_date',
             ]);
 
-        // Group verified incident statistics by normalized street name.
+        // Group verified statistics by normalized street name.
         $statisticsByStreet = [];
 
         foreach ($incidents as $incident) {
@@ -52,8 +56,6 @@ class PublicSafetyMapController extends Controller
             );
 
             // Ignore locations that cannot be matched to a named street.
-            // Landmarks such as Panghulo National High School are handled
-            // separately in a future map enhancement.
             if ($streetKey === '') {
                 continue;
             }
@@ -63,29 +65,22 @@ class PublicSafetyMapController extends Controller
                     'total' => 0,
                     'categories' => [],
                     'severities' => [],
-                    'recent_dates' => [],
                 ];
             }
 
             $statisticsByStreet[$streetKey]['total']++;
 
-            // Count incidents by category.
+            // Count incidents by category internally.
             $category = $incident->category;
 
             $statisticsByStreet[$streetKey]['categories'][$category] =
                 ($statisticsByStreet[$streetKey]['categories'][$category] ?? 0) + 1;
 
-            // Count incidents by severity.
+            // Count incidents by severity internally.
             $severity = $incident->severity ?: 'Not assigned';
 
             $statisticsByStreet[$streetKey]['severities'][$severity] =
                 ($statisticsByStreet[$streetKey]['severities'][$severity] ?? 0) + 1;
-
-            // Save dates for the selected street's statistics panel.
-            if ($incident->incident_date) {
-                $statisticsByStreet[$streetKey]['recent_dates'][] =
-                    Carbon::parse($incident->incident_date)->toDateString();
-            }
         }
 
         // Prepare public street features.
@@ -116,15 +111,34 @@ class PublicSafetyMapController extends Controller
                 'total' => 0,
                 'categories' => [],
                 'severities' => [],
-                'recent_dates' => [],
             ];
 
-            // Sort incident dates from newest to oldest.
-            $recentDates = array_values(array_unique(
-                $statistics['recent_dates']
-            ));
+            $total = $statistics['total'];
 
-            rsort($recentDates);
+            // Only disclose category labels with at least five reports.
+            $publicCategories = [];
+
+            if ($total >= self::MINIMUM_PUBLIC_GROUP_SIZE) {
+                foreach ($statistics['categories'] as $category => $count) {
+                    if ($count >= self::MINIMUM_PUBLIC_GROUP_SIZE) {
+                        $publicCategories[] = $category;
+                    }
+                }
+            }
+
+            // Only disclose severity labels with at least five reports.
+            $publicSeverities = [];
+
+            if ($total >= self::MINIMUM_PUBLIC_GROUP_SIZE) {
+                foreach ($statistics['severities'] as $severity => $count) {
+                    if ($count >= self::MINIMUM_PUBLIC_GROUP_SIZE) {
+                        $publicSeverities[] = $severity;
+                    }
+                }
+            }
+
+            sort($publicCategories);
+            sort($publicSeverities);
 
             $streets[] = [
                 'name' => $name,
@@ -133,12 +147,11 @@ class PublicSafetyMapController extends Controller
                 // Public street geometry contains no incident coordinates.
                 'geometry' => $geometry,
 
-                // Only aggregated verified incident information is returned.
+                // Only privacy-protected aggregate information is returned.
                 'statistics' => [
-                    'total' => $statistics['total'],
-                    'categories' => $statistics['categories'],
-                    'severities' => $statistics['severities'],
-                    'recent_dates' => array_slice($recentDates, 0, 5),
+                    'density_band' => $this->densityBand($total),
+                    'categories' => $publicCategories,
+                    'severities' => $publicSeverities,
                 ],
             ];
         }
@@ -146,15 +159,28 @@ class PublicSafetyMapController extends Controller
         return Inertia::render('safety-map/index', [
             'streets' => $streets,
 
-            // Includes verified reports at landmarks even if they are not
-            // matched to a street feature.
-            'totalVerifiedIncidents' => $incidents->count(),
+            // Never expose the exact barangay-wide incident total.
+            'totalVerifiedIncidentsBand' => $this->densityBand(
+                $incidents->count()
+            ),
         ]);
     }
 
     /**
-     * Normalize street labels so capitalization and punctuation differences
-     * do not prevent matching an incident to its street.
+     * Convert an incident count into a broad public density range.
+     */
+    private function densityBand(int $count): string
+    {
+        return match (true) {
+            $count < self::MINIMUM_PUBLIC_GROUP_SIZE => 'insufficient',
+            $count < 10 => '5-9',
+            $count < 20 => '10-19',
+            default => '20+',
+        };
+    }
+
+    /**
+     * Normalize street labels for consistent matching.
      */
     private function normalizeStreetName(string $name): string
     {

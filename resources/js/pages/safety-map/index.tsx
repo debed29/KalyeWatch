@@ -14,12 +14,14 @@ type StreetGeometry =
           coordinates: number[][][];
       };
 
-// Contains aggregated verified incident statistics for one street.
+// Privacy-protected incident density ranges.
+type DensityBand = 'insufficient' | '5-9' | '10-19' | '20+';
+
+// Contains only statistics approved for public disclosure.
 type StreetStatistics = {
-    total: number;
-    categories: Record<string, number>;
-    severities: Record<string, number>;
-    recent_dates: string[];
+    density_band: DensityBand;
+    categories: string[];
+    severities: string[];
 };
 
 // Represents one street feature from the Panghulo GeoJSON file.
@@ -32,7 +34,7 @@ type Street = {
 
 type Props = {
     streets: Street[];
-    totalVerifiedIncidents: number;
+    totalVerifiedIncidentsBand: DensityBand;
 };
 
 // Initial map position: Barangay Panghulo, Malabon City.
@@ -40,13 +42,25 @@ const CENTER: [number, number] = [14.6872, 120.9547];
 
 const SEVERITIES = ['Low', 'Moderate', 'High', 'Critical', 'Not assigned'];
 
-// Choose a heat color based on verified incident count.
-function getStreetColor(total: number): string {
-    if (total === 0) return '#64748b';
-    if (total === 1) return '#eab308';
-    if (total <= 4) return '#f97316';
+// Choose a heat color based on the privacy-protected density range.
+function getStreetColor(densityBand: DensityBand): string {
+    switch (densityBand) {
+        case '5-9':
+            return '#eab308';
+        case '10-19':
+            return '#f97316';
+        case '20+':
+            return '#dc2626';
+        default:
+            return '#64748b';
+    }
+}
 
-    return '#dc2626';
+// Convert a density range into a user-friendly description.
+function getDensityLabel(densityBand: DensityBand): string {
+    return densityBand === 'insufficient'
+        ? 'Insufficient data for public display'
+        : `${densityBand} verified reports`;
 }
 
 // Convert GeoJSON coordinates into Leaflet latitude/longitude coordinates.
@@ -64,7 +78,10 @@ function getStreetPoints(geometry: StreetGeometry): [number, number][][] {
     );
 }
 
-export default function SafetyMap({ streets, totalVerifiedIncidents }: Props) {
+export default function SafetyMap({
+    streets,
+    totalVerifiedIncidentsBand,
+}: Props) {
     const mapElement = useRef<HTMLDivElement>(null);
     const mapRef = useRef<LeafletMap | null>(null);
     const streetLayerRef = useRef<LayerGroup | null>(null);
@@ -83,18 +100,16 @@ export default function SafetyMap({ streets, totalVerifiedIncidents }: Props) {
         null,
     );
 
-    // Build category options using actual street statistics.
+    // Build category options using only publicly disclosable categories.
     const categories = useMemo(() => {
         return [
             ...new Set(
-                streets.flatMap((street) =>
-                    Object.keys(street.statistics.categories),
-                ),
+                streets.flatMap((street) => street.statistics.categories),
             ),
         ].sort((a, b) => a.localeCompare(b));
     }, [streets]);
 
-    // Apply search and statistics filters.
+    // Apply search and privacy-protected statistics filters.
     const filteredStreets = useMemo(() => {
         const searchTerm = search.trim().toLowerCase();
 
@@ -105,26 +120,38 @@ export default function SafetyMap({ streets, totalVerifiedIncidents }: Props) {
 
             const matchesCategory =
                 selectedCategory === 'all' ||
-                (street.statistics.categories[selectedCategory] ?? 0) > 0;
+                street.statistics.categories.includes(selectedCategory);
 
             const matchesSeverity =
                 selectedSeverity === 'all' ||
-                (street.statistics.severities[selectedSeverity] ?? 0) > 0;
+                street.statistics.severities.includes(selectedSeverity);
 
             return matchesSearch && matchesCategory && matchesSeverity;
         });
     }, [streets, search, selectedCategory, selectedSeverity]);
 
-    // Show matching street suggestions while typing.
+    // Show unique matching street suggestions while typing.
     const streetSuggestions = useMemo(() => {
-        if (!search.trim()) return [];
+        if (!search.trim()) {
+            return [];
+        }
 
-        return filteredStreets.slice(0, 6);
+        const uniqueStreets = new Map<string, Street>();
+
+        filteredStreets.forEach((street) => {
+            if (!uniqueStreets.has(street.name)) {
+                uniqueStreets.set(street.name, street);
+            }
+        });
+
+        return Array.from(uniqueStreets.values()).slice(0, 6);
     }, [filteredStreets, search]);
 
     // Find the selected street.
     const selectedStreet = useMemo(() => {
-        if (!selectedStreetName) return null;
+        if (!selectedStreetName) {
+            return null;
+        }
 
         return (
             filteredStreets.find(
@@ -145,7 +172,9 @@ export default function SafetyMap({ streets, totalVerifiedIncidents }: Props) {
     async function toggleFullscreen() {
         const fullscreenContainer = mapElement.current?.parentElement;
 
-        if (!fullscreenContainer) return;
+        if (!fullscreenContainer) {
+            return;
+        }
 
         try {
             if (!document.fullscreenElement) {
@@ -193,9 +222,11 @@ export default function SafetyMap({ streets, totalVerifiedIncidents }: Props) {
         async function initializeMap() {
             const L = await import('leaflet');
 
-            if (cancelled || !mapElement.current) return;
+            if (cancelled || !mapElement.current) {
+                return;
+            }
 
-            // Create the map. Leaflet adds its own container classes.
+            // Create the map.
             createdMap = L.map(mapElement.current, {
                 scrollWheelZoom: true,
                 zoomControl: true,
@@ -214,7 +245,7 @@ export default function SafetyMap({ streets, totalVerifiedIncidents }: Props) {
             streetLayerRef.current = L.layerGroup().addTo(createdMap);
             mapRef.current = createdMap;
 
-            // Collect all street coordinates to determine the map bounds.
+            // Collect all street coordinates to determine map bounds.
             const allLatLngs: [number, number][] = [];
 
             streets.forEach((street) => {
@@ -223,7 +254,7 @@ export default function SafetyMap({ streets, totalVerifiedIncidents }: Props) {
                 });
             });
 
-            // Focus the map on the actual Panghulo street geometry.
+            // Focus on the Panghulo street geometry.
             if (allLatLngs.length > 0) {
                 createdMap.fitBounds(L.latLngBounds(allLatLngs), {
                     padding: [30, 30],
@@ -236,7 +267,7 @@ export default function SafetyMap({ streets, totalVerifiedIncidents }: Props) {
             setMapError(null);
             setMapReady(true);
 
-            // Correct Leaflet dimensions after the browser has rendered it.
+            // Correct Leaflet dimensions after browser rendering.
             requestAnimationFrame(() => {
                 createdMap?.invalidateSize({ pan: false });
             });
@@ -259,7 +290,7 @@ export default function SafetyMap({ streets, totalVerifiedIncidents }: Props) {
         };
     }, [streets]);
 
-    // Draw transparent street overlays while keeping a wide clickable area.
+    // Draw selectable street overlays.
     useEffect(() => {
         let cancelled = false;
 
@@ -281,20 +312,20 @@ export default function SafetyMap({ streets, totalVerifiedIncidents }: Props) {
             filteredStreets.forEach((street) => {
                 const isSelected = street.name === selectedStreetName;
 
-                // Keep the existing heatmap color for each street.
                 const color = isSelected
                     ? '#2563eb'
-                    : getStreetColor(street.statistics.total);
+                    : getStreetColor(street.statistics.density_band);
 
                 const segments = getStreetPoints(street.geometry);
 
                 segments.forEach((points) => {
-                    if (points.length < 2) return;
+                    if (points.length < 2) {
+                        return;
+                    }
 
                     // Wide, almost invisible hit area makes streets easier to select.
-                    // This layer remains interactive but does not obscure street labels.
                     const hitArea = L.polyline(points, {
-                        color: color,
+                        color,
                         weight: 18,
                         opacity: 0.01,
                         lineCap: 'round',
@@ -308,10 +339,9 @@ export default function SafetyMap({ streets, totalVerifiedIncidents }: Props) {
 
                     hitArea.addTo(layer);
 
-                    // Thin, transparent visible heatmap line.
-                    // This keeps the original OpenStreetMap street names readable.
+                    // Thin visible heatmap line.
                     const visibleLine = L.polyline(points, {
-                        color: color,
+                        color,
                         weight: isSelected ? 3.5 : 2.5,
                         opacity: isSelected ? 0.65 : 0.35,
                         lineCap: 'round',
@@ -340,11 +370,15 @@ export default function SafetyMap({ streets, totalVerifiedIncidents }: Props) {
         let cancelled = false;
 
         async function focusSelectedStreet() {
-            if (!selectedStreet || !mapRef.current) return;
+            if (!selectedStreet || !mapRef.current) {
+                return;
+            }
 
             const L = await import('leaflet');
 
-            if (cancelled || !mapRef.current) return;
+            if (cancelled || !mapRef.current) {
+                return;
+            }
 
             const points = getStreetPoints(selectedStreet.geometry).flat();
 
@@ -356,12 +390,12 @@ export default function SafetyMap({ streets, totalVerifiedIncidents }: Props) {
             }
         }
 
-        // Handle any errors while focusing on the selected street.
         focusSelectedStreet().catch(() => {
             if (!cancelled) {
                 setMapError('Unable to focus on the selected street.');
             }
         });
+
         return () => {
             cancelled = true;
         };
@@ -371,7 +405,9 @@ export default function SafetyMap({ streets, totalVerifiedIncidents }: Props) {
     useEffect(() => {
         const element = mapElement.current;
 
-        if (!element || !mapRef.current) return;
+        if (!element || !mapRef.current) {
+            return;
+        }
 
         const observer = new ResizeObserver(() => {
             mapRef.current?.invalidateSize({ pan: false });
@@ -386,7 +422,7 @@ export default function SafetyMap({ streets, totalVerifiedIncidents }: Props) {
         <>
             <Head title="Public Safety Map | KalyeWatch" />
 
-            {/* Leaflet fixes: target the map directly, not its tile containers. */}
+            {/* Leaflet display and fullscreen fixes. */}
             <style>{`
                 .map-fullscreen {
                     position: relative;
@@ -411,7 +447,6 @@ export default function SafetyMap({ streets, totalVerifiedIncidents }: Props) {
                     min-height: 0;
                 }
 
-                /* Leaflet adds leaflet-container during map initialization. */
                 .map-canvas.leaflet-container {
                     width: 100%;
                     height: 560px;
@@ -429,11 +464,6 @@ export default function SafetyMap({ streets, totalVerifiedIncidents }: Props) {
                     height: 100% !important;
                 }
 
-                /*
-                 * IMPORTANT:
-                 * Tailwind's global image rule can shrink Leaflet tiles.
-                 * Give the tile images their real dimensions.
-                 */
                 .map-canvas.leaflet-container img.leaflet-tile {
                     width: 256px !important;
                     height: 256px !important;
@@ -444,7 +474,6 @@ export default function SafetyMap({ streets, totalVerifiedIncidents }: Props) {
                     opacity: 1 !important;
                 }
 
-                /* Do not force width or height on Leaflet tile containers. */
                 .map-canvas .leaflet-tile-pane {
                     z-index: 200;
                 }
@@ -462,6 +491,7 @@ export default function SafetyMap({ streets, totalVerifiedIncidents }: Props) {
                     font-size: 11px;
                 }
             `}</style>
+
             <main className="mx-auto w-full max-w-7xl space-y-6 p-4 sm:p-6">
                 {/* Page heading */}
                 <header>
@@ -474,8 +504,8 @@ export default function SafetyMap({ streets, totalVerifiedIncidents }: Props) {
                     </h1>
 
                     <p className="mt-2 text-sm leading-6 text-gray-600 dark:text-gray-400">
-                        Explore streets and verified incident statistics in
-                        Barangay Panghulo, Malabon City.
+                        Explore streets and privacy-protected verified incident
+                        statistics in Barangay Panghulo, Malabon City.
                     </p>
                 </header>
 
@@ -487,8 +517,8 @@ export default function SafetyMap({ streets, totalVerifiedIncidents }: Props) {
                         </h2>
 
                         <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
-                            Find streets based on their names and verified
-                            incident statistics.
+                            Find streets based on their names and publicly
+                            available incident categories or severity labels.
                         </p>
                     </div>
 
@@ -511,50 +541,51 @@ export default function SafetyMap({ streets, totalVerifiedIncidents }: Props) {
                                         setSearch(event.target.value);
                                         setSelectedStreetName(null);
                                     }}
-                                    placeholder="Type a street name (e.g. ca)..."
+                                    placeholder="Type a street name..."
                                     autoComplete="off"
                                     className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
                                 />
 
                                 {streetSuggestions.length > 0 && (
                                     <ul className="absolute top-full left-0 z-[1100] mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-xl dark:border-gray-700 dark:bg-gray-900">
-                                        {streetSuggestions.map((street) => (
-                                            <li key={street.name}>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setSearch(street.name);
-                                                        setSelectedStreetName(
-                                                            street.name,
-                                                        );
-                                                    }}
-                                                    className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm text-gray-800 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800"
+                                        {streetSuggestions.map(
+                                            (street, index) => (
+                                                <li
+                                                    key={`${street.name}-${index}`}
                                                 >
-                                                    <span>{street.name}</span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setSearch(
+                                                                street.name,
+                                                            );
+                                                            setSelectedStreetName(
+                                                                street.name,
+                                                            );
+                                                        }}
+                                                        className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm text-gray-800 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800"
+                                                    >
+                                                        <span>
+                                                            {street.name}
+                                                        </span>
 
-                                                    <span className="text-xs text-gray-500">
-                                                        {
-                                                            street.statistics
-                                                                .total
-                                                        }{' '}
-                                                        incident(s)
-                                                    </span>
-                                                </button>
-                                            </li>
-                                        ))}
+                                                        <span className="text-xs text-gray-500">
+                                                            {getDensityLabel(
+                                                                street
+                                                                    .statistics
+                                                                    .density_band,
+                                                            )}
+                                                        </span>
+                                                    </button>
+                                                </li>
+                                            ),
+                                        )}
                                     </ul>
                                 )}
-
-                                {search.trim() !== '' &&
-                                    streetSuggestions.length === 0 && (
-                                        <div className="absolute top-full left-0 z-[1100] mt-1 w-full rounded-lg border border-gray-200 bg-white p-3 text-sm text-gray-500 shadow-xl dark:border-gray-700 dark:bg-gray-900 dark:text-gray-400">
-                                            No matching street found.
-                                        </div>
-                                    )}
                             </div>
                         </div>
 
-                        {/* Incident category filter */}
+                        {/* Category filter */}
                         <div>
                             <label
                                 htmlFor="category-filter"
@@ -639,7 +670,7 @@ export default function SafetyMap({ streets, totalVerifiedIncidents }: Props) {
 
                             <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
                                 Drag to move, zoom to explore, or tap a street
-                                to view its statistics.
+                                to view its privacy-protected statistics.
                             </p>
                         </div>
 
@@ -673,7 +704,7 @@ export default function SafetyMap({ streets, totalVerifiedIncidents }: Props) {
                             {isFullscreen ? 'Exit fullscreen' : '⛶ Fullscreen'}
                         </button>
 
-                        {/* Leaflet creates its own leaflet-container class. */}
+                        {/* Leaflet map container */}
                         <div
                             ref={mapElement}
                             aria-label="Interactive street safety heatmap of Barangay Panghulo"
@@ -717,49 +748,42 @@ export default function SafetyMap({ streets, totalVerifiedIncidents }: Props) {
                                         </button>
                                     </div>
 
-                                    {/* Total verified incidents */}
+                                    {/* Privacy-protected incident density */}
                                     <div className="mt-3 rounded-lg bg-slate-100 p-3 dark:bg-slate-900">
                                         <p className="text-xs text-gray-600 dark:text-gray-400">
-                                            Total verified incidents
+                                            Verified incident range
                                         </p>
 
-                                        <p className="text-2xl font-bold text-gray-900 dark:text-white">
-                                            {selectedStreet.statistics.total}
+                                        <p className="text-lg font-bold text-gray-900 dark:text-white">
+                                            {getDensityLabel(
+                                                selectedStreet.statistics
+                                                    .density_band,
+                                            )}
                                         </p>
                                     </div>
 
-                                    {/* Category and severity breakdown */}
+                                    {/* Public category and severity labels */}
                                     <div className="mt-3 grid grid-cols-2 gap-4">
                                         <div>
                                             <h4 className="text-xs font-bold text-gray-900 dark:text-white">
                                                 Categories
                                             </h4>
 
-                                            {Object.entries(
-                                                selectedStreet.statistics
-                                                    .categories,
-                                            ).length === 0 ? (
+                                            {selectedStreet.statistics
+                                                .categories.length === 0 ? (
                                                 <p className="mt-1 text-xs text-gray-500">
-                                                    None recorded
+                                                    Insufficient data for
+                                                    display
                                                 </p>
                                             ) : (
                                                 <ul className="mt-1 space-y-1">
-                                                    {Object.entries(
-                                                        selectedStreet
-                                                            .statistics
-                                                            .categories,
-                                                    ).map(
-                                                        ([category, total]) => (
+                                                    {selectedStreet.statistics.categories.map(
+                                                        (category) => (
                                                             <li
                                                                 key={category}
-                                                                className="flex justify-between gap-2 text-xs text-gray-600 dark:text-gray-300"
+                                                                className="text-xs text-gray-600 dark:text-gray-300"
                                                             >
-                                                                <span>
-                                                                    {category}
-                                                                </span>
-                                                                <strong>
-                                                                    {total}
-                                                                </strong>
+                                                                {category}
                                                             </li>
                                                         ),
                                                     )}
@@ -772,62 +796,25 @@ export default function SafetyMap({ streets, totalVerifiedIncidents }: Props) {
                                                 Severity
                                             </h4>
 
-                                            {Object.entries(
-                                                selectedStreet.statistics
-                                                    .severities,
-                                            ).length === 0 ? (
+                                            {selectedStreet.statistics
+                                                .severities.length === 0 ? (
                                                 <p className="mt-1 text-xs text-gray-500">
-                                                    None recorded
+                                                    Insufficient data for
+                                                    display
                                                 </p>
                                             ) : (
                                                 <ul className="mt-1 space-y-1">
-                                                    {Object.entries(
-                                                        selectedStreet
-                                                            .statistics
-                                                            .severities,
-                                                    ).map(
-                                                        ([severity, total]) => (
+                                                    {selectedStreet.statistics.severities.map(
+                                                        (severity) => (
                                                             <li
                                                                 key={severity}
-                                                                className="flex justify-between gap-2 text-xs text-gray-600 dark:text-gray-300"
+                                                                className="text-xs text-gray-600 dark:text-gray-300"
                                                             >
-                                                                <span>
-                                                                    {severity}
-                                                                </span>
-                                                                <strong>
-                                                                    {total}
-                                                                </strong>
+                                                                {severity}
                                                             </li>
                                                         ),
                                                     )}
                                                 </ul>
-                                            )}
-                                        </div>
-                                    </div>
-
-                                    {/* Recent incident dates */}
-                                    <div className="mt-3 border-t border-gray-200 pt-2 dark:border-gray-700">
-                                        <h4 className="text-xs font-bold text-gray-900 dark:text-white">
-                                            Recent incident dates
-                                        </h4>
-
-                                        <div className="mt-1 flex flex-wrap gap-1">
-                                            {selectedStreet.statistics
-                                                .recent_dates.length > 0 ? (
-                                                selectedStreet.statistics.recent_dates.map(
-                                                    (date) => (
-                                                        <span
-                                                            key={date}
-                                                            className="rounded-full bg-gray-100 px-2 py-1 text-[10px] text-gray-700 dark:bg-gray-800 dark:text-gray-300"
-                                                        >
-                                                            {date}
-                                                        </span>
-                                                    ),
-                                                )
-                                            ) : (
-                                                <span className="text-xs text-gray-500">
-                                                    No dates available
-                                                </span>
                                             )}
                                         </div>
                                     </div>
@@ -839,21 +826,24 @@ export default function SafetyMap({ streets, totalVerifiedIncidents }: Props) {
                                     </h3>
 
                                     <p className="mt-1 text-xs leading-5 text-gray-600 dark:text-gray-400">
-                                        Tap a colored street line to view its
-                                        verified incident statistics. The
-                                        clickable area is wider than the visible
-                                        line to make selection easier.
+                                        Tap a street line to view its
+                                        privacy-protected verified incident
+                                        information. The clickable area is wider
+                                        than the visible line.
                                     </p>
 
                                     <p className="mt-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
-                                        {totalVerifiedIncidents} verified
-                                        incident(s) across Panghulo
+                                        {getDensityLabel(
+                                            totalVerifiedIncidentsBand,
+                                        )}{' '}
+                                        across Panghulo
                                     </p>
                                 </>
                             )}
                         </aside>
                     </div>
-                    {/* Incident density legend */}
+
+                    {/* Privacy-protected incident density legend */}
                     <div className="flex flex-wrap gap-4 border-t border-gray-200 p-4 text-xs text-gray-600 dark:border-gray-800 dark:text-gray-400">
                         <span className="font-semibold text-gray-900 dark:text-white">
                             Incident density:
@@ -861,22 +851,22 @@ export default function SafetyMap({ streets, totalVerifiedIncidents }: Props) {
 
                         <span>
                             <span className="mr-1 inline-block h-3 w-3 rounded-full bg-slate-500" />
-                            No incidents
+                            Insufficient public data
                         </span>
 
                         <span>
                             <span className="mr-1 inline-block h-3 w-3 rounded-full bg-yellow-500" />
-                            1 incident
+                            5–9 reports
                         </span>
 
                         <span>
                             <span className="mr-1 inline-block h-3 w-3 rounded-full bg-orange-500" />
-                            2–4 incidents
+                            10–19 reports
                         </span>
 
                         <span>
                             <span className="mr-1 inline-block h-3 w-3 rounded-full bg-red-600" />
-                            5+ incidents
+                            20+ reports
                         </span>
 
                         <span>
@@ -886,23 +876,24 @@ export default function SafetyMap({ streets, totalVerifiedIncidents }: Props) {
                     </div>
                 </section>
 
-                {/* Overall verified incident count */}
+                {/* Overall privacy-protected incident range */}
                 <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-950">
                     <p className="text-sm text-gray-600 dark:text-gray-400">
-                        Total verified incidents across Barangay Panghulo
+                        Overall verified incident range across Barangay Panghulo
                     </p>
 
-                    <p className="mt-1 text-3xl font-bold text-gray-900 dark:text-white">
-                        {totalVerifiedIncidents}
+                    <p className="mt-1 text-xl font-bold text-gray-900 dark:text-white">
+                        {getDensityLabel(totalVerifiedIncidentsBand)}
                     </p>
                 </section>
 
                 {/* Privacy and attribution notice */}
                 <footer className="rounded-lg bg-gray-100 p-4 text-xs leading-5 text-gray-600 dark:bg-gray-900 dark:text-gray-400">
-                    Map data © OpenStreetMap contributors. Only aggregated
-                    verified incident statistics are displayed. Exact incident
-                    coordinates, reporter identities, and private evidence are
-                    not shown. This map supports safety awareness and does not
+                    Map data © OpenStreetMap contributors. Public incident
+                    information is displayed using minimum group-size thresholds
+                    and broad ranges. Exact incident coordinates, dates,
+                    reporter identities, and private evidence are not publicly
+                    displayed. This map supports safety awareness and does not
                     replace emergency services.
                 </footer>
             </main>

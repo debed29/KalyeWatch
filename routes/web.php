@@ -14,6 +14,10 @@ use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
 
+// Email verification success page.
+Route::inertia('/email/verified', 'auth/email-verified')
+    ->name('verification.success');
+
 // Authenticated and verified users can access their own incident reports.
 Route::middleware(['auth', 'verified'])->group(function () {
     // Display the dashboard without requiring a team slug.

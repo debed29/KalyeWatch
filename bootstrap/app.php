@@ -15,10 +15,15 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Trust the local Cloudflare Tunnel proxy.
+        $middleware->trustProxies(
+            at: ['127.0.0.1', '::1'],
+            headers: Request::HEADER_X_FORWARDED_PROTO,
+        );
+
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
         // Keep the application's normal Inertia and appearance middleware.
-        // Team-based URL defaults are no longer needed.
         $middleware->web(append: [
             HandleAppearance::class,
             HandleInertiaRequests::class,

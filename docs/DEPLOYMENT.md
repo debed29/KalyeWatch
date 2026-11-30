@@ -71,7 +71,7 @@ MAIL_HOST=your-mail-host
 MAIL_PORT=587
 MAIL_USERNAME=your-mail-username
 MAIL_PASSWORD=your-mail-password
-MAIL_SCHEME=null
+MAIL_SCHEME=smtp
 MAIL_FROM_ADDRESS=your-verified-sender@example.com
 MAIL_FROM_NAME="${APP_NAME}"
 ```
@@ -172,7 +172,9 @@ Do not expose private evidence by placing it in `public/`.
 
 The public storage symbolic link is not required for private incident evidence.
 
-If the hosting provider uses temporary or ephemeral storage, configure persistent storage or a suitable private object-storage solution before accepting real incident uploads. Any storage driver change must be tested against the application's evidence upload and retrieval features.
+If the hosting provider uses temporary or ephemeral storage, configure persistent storage or a suitable private object storage solution before accepting real incident uploads.
+
+Any storage driver change must be tested against the application's evidence upload and retrieval features.
 
 ## 7. Configure Email
 
@@ -187,7 +189,48 @@ Before production launch:
 5. Test registration and email verification.
 6. Check production logs when email delivery fails.
 
-The example environment uses the Laravel log mailer by default. This is useful during development but should not be treated as a production email delivery solution.
+### SMTP Configuration
+
+For an SMTP email provider, configure the following environment variables:
+
+```env
+MAIL_MAILER=smtp
+MAIL_HOST=your-mail-host
+MAIL_PORT=587
+MAIL_USERNAME=your-mail-username
+MAIL_PASSWORD=your-mail-password
+MAIL_SCHEME=smtp
+MAIL_FROM_ADDRESS=your-verified-sender@example.com
+MAIL_FROM_NAME="${APP_NAME}"
+```
+
+### Resend Configuration
+
+KalyeWatch also includes the Resend PHP package.
+
+When using Resend as the production email provider:
+
+1. Create a Resend account.
+2. Add a domain that you own.
+3. Configure the DNS records provided by Resend.
+4. Verify the sending domain.
+5. Create an API key with sending access.
+6. Store the API key securely in the production environment.
+
+Configure the following environment variables:
+
+```env
+MAIL_MAILER=resend
+RESEND_API_KEY=your-resend-api-key
+MAIL_FROM_ADDRESS=notifications@your-verified-domain.example
+MAIL_FROM_NAME="${APP_NAME}"
+```
+
+Use only one production mail transport configuration at a time.
+
+Never commit actual email passwords or API keys to GitHub.
+
+The example environment should use a development mailer and placeholder values. It should not contain production email credentials.
 
 ## 8. Configure Production Security
 
@@ -314,5 +357,7 @@ The hosting provider, production domain, database service, email provider, and p
 ---
 
 **Project:** KalyeWatch
+
 **Repository:** https://github.com/debed29/KalyeWatch
+
 **Target Community:** Barangay Panghulo, Malabon City

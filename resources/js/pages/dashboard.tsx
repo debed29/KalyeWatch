@@ -1,4 +1,5 @@
-import { Head } from '@inertiajs/react';
+
+import { Head, Link } from '@inertiajs/react';
 
 // Define the statistics returned by DashboardController.
 type DashboardStats = {
@@ -75,6 +76,8 @@ export default function Dashboard({
                 ? 'All submitted incident reports'
                 : 'Your submitted incident reports',
             symbol: '▤',
+            href: isAdministrator ? '/admin/analytics' : '/incidents',
+            destination: 'View report analytics',
             color: 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300',
         },
         {
@@ -82,6 +85,8 @@ export default function Dashboard({
             value: stats.pendingReview,
             description: 'Reports awaiting review',
             symbol: '◷',
+            href: isAdministrator ? '/admin/incidents' : '/incidents',
+            destination: 'Open incident reports',
             color: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
         },
         {
@@ -89,6 +94,8 @@ export default function Dashboard({
             value: stats.verifiedIncidents,
             description: 'Reports approved by administrators',
             symbol: '✓',
+            href: '/safety-map',
+            destination: 'View safety map',
             color: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300',
         },
         {
@@ -96,6 +103,10 @@ export default function Dashboard({
             value: stats.highSeverity,
             description: 'High and Critical incidents',
             symbol: '!',
+            href: isAdministrator
+                ? '/admin/analytics#severity-distribution'
+                : '/safety-map',
+            destination: 'View severity analytics',
             color: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300',
         },
     ];
@@ -170,9 +181,11 @@ export default function Dashboard({
 
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                         {statisticCards.map((stat) => (
-                            <article
+                            <Link
                                 key={stat.title}
-                                className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm transition-colors dark:border-gray-800 dark:bg-gray-900"
+                                href={stat.href}
+                                aria-label={`${stat.title}: ${stat.value}. ${stat.destination}`}
+                                className="group flex min-h-[190px] flex-col rounded-xl border border-gray-200 bg-white p-5 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-emerald-500 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-emerald-500"
                             >
                                 <div className="flex items-center justify-between gap-3">
                                     <p className="text-sm font-medium text-gray-600 dark:text-gray-300">
@@ -180,7 +193,7 @@ export default function Dashboard({
                                     </p>
 
                                     <span
-                                        className={`flex h-9 w-9 items-center justify-center rounded-lg text-lg font-bold ${stat.color}`}
+                                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-lg font-bold ${stat.color}`}
                                     >
                                         {stat.symbol}
                                     </span>
@@ -193,57 +206,22 @@ export default function Dashboard({
                                 <p className="mt-2 text-xs leading-5 text-gray-600 dark:text-gray-400">
                                     {stat.description}
                                 </p>
-                            </article>
+
+                                <div className="mt-auto flex items-center justify-between pt-4">
+                                    <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                                        {stat.destination}
+                                    </span>
+
+                                    <span className="text-emerald-600 transition-transform duration-200 group-hover:translate-x-1 dark:text-emerald-400">
+                                        →
+                                    </span>
+                                </div>
+                            </Link>
                         ))}
                     </div>
                 </section>
 
-                {/* Provide direct access to the interactive safety map and admin review queue. */}
-                <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <a
-                        href="/safety-map"
-                        className="group rounded-xl border border-gray-200 bg-white p-5 shadow-sm transition hover:border-emerald-300 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-emerald-800"
-                    >
-                        <div className="flex items-center justify-between">
-                            <h2 className="font-semibold text-gray-900 dark:text-white">
-                                Community Safety Map
-                            </h2>
-
-                            <span className="text-emerald-700 transition group-hover:translate-x-1 dark:text-emerald-400">
-                                →
-                            </span>
-                        </div>
-
-                        <p className="mt-2 text-sm leading-6 text-gray-600 dark:text-gray-400">
-                            Explore verified street safety information and
-                            incident locations in Barangay Panghulo.
-                        </p>
-                    </a>
-
-                    {isAdministrator && (
-                        <a
-                            href="/admin/incidents"
-                            className="group rounded-xl border border-gray-200 bg-white p-5 shadow-sm transition hover:border-emerald-300 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-emerald-800"
-                        >
-                            <div className="flex items-center justify-between">
-                                <h2 className="font-semibold text-gray-900 dark:text-white">
-                                    Incident Review Queue
-                                </h2>
-
-                                <span className="text-emerald-700 transition group-hover:translate-x-1 dark:text-emerald-400">
-                                    →
-                                </span>
-                            </div>
-
-                            <p className="mt-2 text-sm leading-6 text-gray-600 dark:text-gray-400">
-                                Review pending reports, assign severity, and
-                                verify or reject submissions.
-                            </p>
-                        </a>
-                    )}
-                </section>
-
-                {/* Display the five most recent reports returned by the backend. */}
+                {/* Display the five most recent reports. */}
                 <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <div>

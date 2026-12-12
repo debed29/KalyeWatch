@@ -1,3 +1,4 @@
+
 import { AppContent } from '@/components/app-content';
 import { AppShell } from '@/components/app-shell';
 import { AppSidebar } from '@/components/app-sidebar';
@@ -11,8 +12,13 @@ export default function AppSidebarLayout({
     return (
         <AppShell variant="sidebar">
             <AppSidebar />
-            <AppContent variant="sidebar" className="min-w-0 overflow-x-clip">
+
+            <AppContent
+                variant="sidebar"
+                className="min-w-0 overflow-x-clip bg-background text-foreground"
+            >
                 <AppSidebarHeader breadcrumbs={breadcrumbs} />
+
                 {children}
             </AppContent>
         </AppShell>

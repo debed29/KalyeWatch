@@ -1,3 +1,4 @@
+
 import { Head, Link, router } from '@inertiajs/react';
 
 // Both notification types use Laravel's existing database notifications.
@@ -10,7 +11,7 @@ type NotificationData = {
     priority?: string;
     incident_date?: string;
     approximate_area?: string;
-    message: string;
+    message?: string;
     reason?: string | null;
     link?: string;
 };
@@ -22,47 +23,70 @@ type Notification = {
     created_at: string;
 };
 
+type PaginationLink = {
+    url: string | null;
+    label: string;
+    active: boolean;
+};
+
 type Props = {
     notifications: {
         data: Notification[];
         total: number;
-        links: {
-            url: string | null;
-            label: string;
-            active: boolean;
-        }[];
+        links: PaginationLink[];
     };
     unreadCount: number;
 };
 
-export default function Notifications({ notifications, unreadCount }: Props) {
+export default function Notifications({
+    notifications,
+    unreadCount,
+}: Props) {
+    // Mark all notifications as read.
+    function markAllAsRead() {
+        router.patch('/notifications/read-all', {}, {
+            preserveScroll: true,
+        });
+    }
+
+    // Mark one notification as read.
+    function markAsRead(id: string) {
+        router.patch(`/notifications/${id}/read`, {}, {
+            preserveScroll: true,
+        });
+    }
+
     return (
         <>
             <Head title="Notifications | KalyeWatch" />
 
-            <main className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
-                {/* Page heading and unread notification count */}
-                <header className="flex flex-wrap items-center justify-between gap-3">
+            <main className="mx-auto w-full max-w-5xl space-y-6 bg-background p-4 text-foreground sm:p-6">
+
+                {/* Page heading */}
+                <header className="flex flex-wrap items-center justify-between gap-4">
                     <div>
-                        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
+                        <p className="text-sm font-semibold uppercase tracking-widest text-emerald-600 dark:text-emerald-400">
+                            Community Safety
+                        </p>
+
+                        <h1 className="mt-2 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
                             Notifications
                         </h1>
 
-                        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                        <p className="mt-2 text-sm text-muted-foreground">
                             Report updates and community safety alerts.
                         </p>
 
-                        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                        <p className="mt-1 text-sm text-muted-foreground">
                             {unreadCount} unread notification(s)
                         </p>
                     </div>
 
                     {unreadCount > 0 && (
                         <button
-                            onClick={() =>
-                                router.patch('/notifications/read-all')
-                            }
-                            className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+                            type="button"
+                            onClick={markAllAsRead}
+                            className="rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-accent"
                         >
                             Mark all as read
                         </button>
@@ -70,26 +94,32 @@ export default function Notifications({ notifications, unreadCount }: Props) {
                 </header>
 
                 {/* Notification list */}
-                <section className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-950">
+                <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
+
                     {notifications.data.length === 0 ? (
-                        <div className="p-12 text-center">
-                            <h2 className="font-semibold text-gray-900 dark:text-white">
+                        /* Empty state */
+                        <div className="flex min-h-64 flex-col items-center justify-center px-6 py-12 text-center">
+                            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-muted">
+                                <span className="text-2xl text-muted-foreground">
+                                    ♧
+                                </span>
+                            </div>
+
+                            <h2 className="mt-4 font-semibold text-foreground">
                                 No notifications yet
                             </h2>
 
-                            <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-                                Your report updates and safety alerts will
-                                appear here.
+                            <p className="mt-2 max-w-sm text-sm leading-6 text-muted-foreground">
+                                Your report updates and community safety alerts
+                                will appear here.
                             </p>
                         </div>
                     ) : (
+                        /* Render notifications */
                         notifications.data.map((notification) => {
-                            // Identify whether this is a community safety alert.
                             const isSafetyAlert =
                                 notification.data.alert_type ===
                                 'community_safety_alert';
-
-                            const severity = notification.data.severity;
 
                             const isHighPriority =
                                 notification.data.priority === 'high';
@@ -97,20 +127,22 @@ export default function Notifications({ notifications, unreadCount }: Props) {
                             return (
                                 <article
                                     key={notification.id}
-                                    className={`border-b border-gray-200 p-5 last:border-0 dark:border-gray-800 ${
+                                    className={`border-b border-border p-5 transition-colors last:border-0 sm:p-6 ${
                                         notification.read_at
-                                            ? ''
-                                            : 'bg-emerald-50/50 dark:bg-emerald-950/20'
+                                            ? 'hover:bg-accent/40'
+                                            : 'bg-emerald-50/60 hover:bg-emerald-50 dark:bg-emerald-950/20 dark:hover:bg-emerald-950/30'
                                     }`}
                                 >
-                                    <div className="flex items-start justify-between gap-3">
-                                        <div className="min-w-0">
+                                    <div className="flex items-start justify-between gap-4">
+
+                                        <div className="min-w-0 flex-1">
+
                                             {/* Notification type */}
                                             <span
-                                                className={`inline-flex rounded-full px-2 py-1 text-xs font-semibold ${
+                                                className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
                                                     isSafetyAlert
                                                         ? 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300'
-                                                        : 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300'
+                                                        : 'bg-secondary text-secondary-foreground'
                                                 }`}
                                             >
                                                 {isSafetyAlert
@@ -119,112 +151,137 @@ export default function Notifications({ notifications, unreadCount }: Props) {
                                             </span>
 
                                             {/* Incident category */}
-                                            <h2 className="mt-2 font-semibold text-gray-900 dark:text-white">
+                                            <h2 className="mt-3 text-lg font-semibold text-card-foreground">
                                                 {notification.data.category ??
                                                     'Incident Notification'}
                                             </h2>
 
                                             {/* Notification message */}
-                                            <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
-                                                {notification.data.message}
+                                            <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                                                {notification.data.message ??
+                                                    'You have a new KalyeWatch notification.'}
                                             </p>
 
-                                            {/* Community alert information */}
+                                            {/* Community safety alert details */}
                                             {isSafetyAlert && (
-                                                <div className="mt-3 space-y-2">
-                                                    {severity && (
-                                                        <p className="text-sm text-gray-700 dark:text-gray-300">
+                                                <div className="mt-4 space-y-3">
+
+                                                    {notification.data.severity && (
+                                                        <p className="text-sm text-foreground">
                                                             Severity:{' '}
                                                             <span className="font-semibold">
-                                                                {severity}
+                                                                {notification.data.severity}
                                                             </span>
                                                         </p>
                                                     )}
 
                                                     {isHighPriority && (
-                                                        <span className="inline-flex rounded-full bg-red-100 px-2 py-1 text-xs font-semibold text-red-800 dark:bg-red-950 dark:text-red-300">
+                                                        <span className="inline-flex rounded-full bg-rose-100 px-3 py-1 text-xs font-semibold text-rose-800 dark:bg-rose-950 dark:text-rose-300">
                                                             High Priority
                                                         </span>
                                                     )}
 
-                                                    {notification.data
-                                                        .incident_date && (
-                                                        <p className="text-sm text-gray-600 dark:text-gray-400">
+                                                    {notification.data.incident_date && (
+                                                        <p className="text-sm text-muted-foreground">
                                                             Incident Date:{' '}
-                                                            {
-                                                                notification
-                                                                    .data
-                                                                    .incident_date
-                                                            }
+                                                            {notification.data.incident_date}
                                                         </p>
                                                     )}
 
-                                                    {notification.data
-                                                        .approximate_area && (
-                                                        <p className="text-sm text-gray-600 dark:text-gray-400">
+                                                    {notification.data.approximate_area && (
+                                                        <p className="text-sm text-muted-foreground">
                                                             Area:{' '}
-                                                            {
-                                                                notification
-                                                                    .data
-                                                                    .approximate_area
+                                                            {notification.data.approximate_area}
+                                                        </p>
+                                                    )}
+
+                                                    <div>
+                                                        <Link
+                                                            href={
+                                                                notification.data.link ??
+                                                                '/safety-map'
                                                             }
+                                                            className="inline-flex items-center gap-2 text-sm font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
+                                                        >
+                                                            View Safety Map
+                                                            <span>→</span>
+                                                        </Link>
+                                                    </div>
+                                                </div>
+                                            )}
+
+                                            {/* Report update details */}
+                                            {!isSafetyAlert && (
+                                                <div className="mt-3 space-y-3">
+
+                                                    {notification.data.status && (
+                                                        <p className="text-sm text-muted-foreground">
+                                                            Status:{' '}
+                                                            <span className="font-semibold capitalize text-foreground">
+                                                                {notification.data.status.replaceAll(
+                                                                    '_',
+                                                                    ' ',
+                                                                )}
+                                                            </span>
+                                                        </p>
+                                                    )}
+
+                                                    {notification.data.reason && (
+                                                        <p className="text-sm leading-6 text-muted-foreground">
+                                                            Reason:{' '}
+                                                            {notification.data.reason}
                                                         </p>
                                                     )}
 
                                                     <Link
-                                                        href={
-                                                            notification.data
-                                                                .link ??
-                                                            '/safety-map'
-                                                        }
-                                                        className="inline-block text-sm font-semibold text-blue-700 hover:underline dark:text-blue-400"
+                                                        href={`/notifications/${notification.id}/open`}
+                                                        method="post"
+                                                        as="button"
+                                                        preserveScroll
+                                                        className="inline-flex items-center gap-2 text-sm font-semibold text-emerald-700 transition hover:text-emerald-800 hover:underline dark:text-emerald-400 dark:hover:text-emerald-300"
                                                     >
-                                                        View Safety Map
+                                                        View Incident Report
+                                                        <span>→</span>
                                                     </Link>
                                                 </div>
                                             )}
 
-                                            {/* Private report rejection reason */}
-                                            {!isSafetyAlert &&
-                                                notification.data.reason && (
-                                                    <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-                                                        Reason:{' '}
-                                                        {
-                                                            notification.data
-                                                                .reason
-                                                        }
-                                                    </p>
-                                                )}
-
                                             {/* Notification date */}
-                                            <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+                                            <p className="mt-4 text-xs text-muted-foreground">
                                                 {new Date(
                                                     notification.created_at,
-                                                ).toLocaleString('en-PH')}
+                                                ).toLocaleString('en-PH', {
+                                                    month: 'short',
+                                                    day: 'numeric',
+                                                    year: 'numeric',
+                                                    hour: 'numeric',
+                                                    minute: '2-digit',
+                                                })}
                                             </p>
+
+                                            {/* Individual mark-as-read action */}
+                                            {!notification.read_at && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        markAsRead(
+                                                            notification.id,
+                                                        )
+                                                    }
+                                                    className="mt-4 text-sm font-medium text-emerald-700 hover:underline dark:text-emerald-400"
+                                                >
+                                                    Mark as read
+                                                </button>
+                                            )}
                                         </div>
 
                                         {/* Unread indicator */}
                                         {!notification.read_at && (
-                                            <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-1 text-xs text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                                            <span className="shrink-0 rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
                                                 New
                                             </span>
                                         )}
                                     </div>
-
-                                    {/* Mark individual notification as read */}
-                                    {!notification.read_at && (
-                                        <button
-                                            onClick={() =>
-                                                router.patch(
-                                                    `/notifications/${notification.id}/read`,
-                                                )
-                                            }
-                                            className="mt-3 text-sm font-medium text-emerald-700 hover:underline dark:text-emerald-400"
-                                        >
-                                            Mark as read
-                                        </button>
-                                    )}
                                 </article>
                             );
                         })
@@ -233,16 +290,20 @@ export default function Notifications({ notifications, unreadCount }: Props) {
 
                 {/* Pagination */}
                 {notifications.links.length > 3 && (
-                    <nav className="flex flex-wrap justify-center gap-2">
-                        {notifications.links.map((link, index) =>
+                    <nav
+                        aria-label="Notification pagination"
+                        className="flex flex-wrap justify-center gap-2"
+                    >
+                        {notifications.links.map((link, index) => (
                             link.url ? (
                                 <Link
-                                    key={index}
+                                    key={`${link.label}-${index}`}
                                     href={link.url}
-                                    className={`rounded-lg border px-3 py-2 text-sm ${
+                                    preserveScroll
+                                    className={`rounded-lg border px-3 py-2 text-sm font-medium transition ${
                                         link.active
-                                            ? 'bg-emerald-700 text-white'
-                                            : 'border-gray-300 dark:border-gray-700'
+                                            ? 'border-emerald-700 bg-emerald-700 text-white'
+                                            : 'border-border bg-card text-foreground hover:bg-accent'
                                     }`}
                                 >
                                     {link.label
@@ -250,11 +311,21 @@ export default function Notifications({ notifications, unreadCount }: Props) {
                                         .replace(/<[^>]*>/g, '')
                                         .trim()}
                                 </Link>
-                            ) : null,
-                        )}
-                        php artisan test
+                            ) : (
+                                <span
+                                    key={`${link.label}-${index}`}
+                                    className="cursor-not-allowed rounded-lg border border-border px-3 py-2 text-sm text-muted-foreground opacity-50"
+                                >
+                                    {link.label
+                                        .replace(/&laquo;|&raquo;/g, '')
+                                        .replace(/<[^>]*>/g, '')
+                                        .trim()}
+                                </span>
+                            )
+                        ))}
                     </nav>
                 )}
+
             </main>
         </>
     );

@@ -446,10 +446,10 @@ export default function IncidentAnalytics({
                             const Icon = card.icon;
 
                             return (
-                                <article
-                                    key={card.title}
-                                    className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-950"
-                                >
+                            <article
+                                id="severity-distribution"
+                                className="scroll-mt-6 rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-950"
+                            >
                                     <div className="flex items-center justify-between gap-3">
                                         <p className="text-sm font-medium text-gray-600 dark:text-gray-300">
                                             {card.title}

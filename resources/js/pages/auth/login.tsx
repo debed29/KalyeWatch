@@ -1,3 +1,4 @@
+
 import { Form, Head, Link } from '@inertiajs/react';
 
 import InputError from '@/components/input-error';
@@ -24,97 +25,113 @@ export default function Login({ status, canResetPassword }: Props) {
             <Form
                 {...store.form()}
                 resetOnSuccess={['password']}
-                className="flex flex-col gap-6"
+                className="flex flex-col gap-4"
             >
                 {({ processing, errors }) => (
-                    <>
-                        <div className="grid gap-6">
-                            {/* Email address field. */}
-                            <div className="grid gap-2">
-                                <Label htmlFor="email">Email address</Label>
+                    <div className="grid gap-4">
 
-                                <Input
-                                    id="email"
-                                    type="email"
-                                    name="email"
-                                    required
-                                    autoFocus
-                                    tabIndex={1}
-                                    autoComplete="email"
-                                    placeholder="email@example.com"
-                                />
+                        {/* Email address */}
+                        <div className="grid gap-1.5">
+                            <Label htmlFor="email" className="text-slate-100">
+                                Email address
+                            </Label>
 
-                                <InputError message={errors.email} />
-                            </div>
+                            <Input
+                                id="email"
+                                type="email"
+                                name="email"
+                                required
+                                autoFocus
+                                tabIndex={1}
+                                autoComplete="email"
+                                placeholder="email@example.com"
+                                className="h-10 rounded-xl border-slate-500/70 bg-white/5 text-white placeholder:text-slate-400 focus-visible:border-cyan-300 focus-visible:ring-cyan-300/30"
+                            />
 
-                            {/* Password field. */}
-                            <div className="grid gap-2">
-                                <div className="flex items-center">
-                                    <Label htmlFor="password">Password</Label>
-
-                                    {canResetPassword && (
-                                        <TextLink
-                                            href={request()}
-                                            className="ml-auto text-sm"
-                                            tabIndex={5}
-                                        >
-                                            Forgot password?
-                                        </TextLink>
-                                    )}
-                                </div>
-
-                                <PasswordInput
-                                    id="password"
-                                    name="password"
-                                    required
-                                    tabIndex={2}
-                                    autoComplete="current-password"
-                                    placeholder="Password"
-                                />
-
-                                <InputError message={errors.password} />
-                            </div>
-
-                            {/* Remember me checkbox. */}
-                            <div className="flex items-center space-x-3">
-                                <Checkbox
-                                    id="remember"
-                                    name="remember"
-                                    tabIndex={3}
-                                />
-                                <Label htmlFor="remember">Remember me</Label>
-                            </div>
-
-                            {/* Login button. */}
-                            <Button
-                                type="submit"
-                                className="mt-4 w-full"
-                                tabIndex={4}
-                                disabled={processing}
-                                data-test="login-button"
-                            >
-                                {processing && <Spinner />}
-                                Log in
-                            </Button>
+                            <InputError message={errors.email} />
                         </div>
-                    </>
+
+                        {/* Password */}
+                        <div className="grid gap-1.5">
+                            <div className="flex items-center justify-between">
+                                <Label htmlFor="password" className="text-slate-100">
+                                    Password
+                                </Label>
+
+                                {canResetPassword && (
+                                    <TextLink
+                                        href={request()}
+                                        className="text-xs font-medium text-cyan-300 no-underline hover:text-cyan-200"
+                                        tabIndex={5}
+                                    >
+                                        Forgot password?
+                                    </TextLink>
+                                )}
+                            </div>
+
+                            <PasswordInput
+                                id="password"
+                                name="password"
+                                required
+                                tabIndex={2}
+                                autoComplete="current-password"
+                                placeholder="Password"
+                                className="h-10 rounded-xl border-slate-500/70 bg-white/5 text-white placeholder:text-slate-400 focus-visible:border-cyan-300 focus-visible:ring-cyan-300/30"
+                            />
+
+                            <InputError message={errors.password} />
+                        </div>
+
+                        {/* Remember me */}
+                        <div className="flex items-center gap-2">
+                            <Checkbox
+                                id="remember"
+                                name="remember"
+                                tabIndex={3}
+                                className="border-slate-500 data-[state=checked]:border-cyan-400 data-[state=checked]:bg-cyan-500"
+                            />
+
+                            <Label htmlFor="remember" className="text-sm text-slate-200">
+                                Remember me
+                            </Label>
+                        </div>
+
+                        {/* Login button */}
+                        <Button
+                            type="submit"
+                            className="mt-1 h-11 w-full rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 font-semibold text-white shadow-lg shadow-blue-500/20 transition-all hover:from-cyan-400 hover:to-blue-500"
+                            tabIndex={4}
+                            disabled={processing}
+                            data-test="login-button"
+                        >
+                            {processing && <Spinner />}
+                            Log in
+                        </Button>
+                    </div>
                 )}
             </Form>
 
-            {/* Sign Up section for users without an account. */}
+            {/* Sign up */}
             <div className="mt-4 text-center">
-                <p className="text-sm text-muted-foreground">
+                <p className="text-xs text-slate-300">
                     Don't have an account?
                 </p>
 
-                <Button asChild variant="outline" className="mt-2 w-full">
-                    <Link href="/register">Sign Up</Link>
+                <Button
+                    asChild
+                    type="button"
+                    variant="outline"
+                    className="mt-2 h-10 w-full rounded-xl border-cyan-400/60 bg-white/[0.02] text-slate-100 hover:bg-cyan-400/10 hover:text-white"
+                >
+                    <Link href="/register">
+                        Sign Up
+                    </Link>
                 </Button>
             </div>
 
-            {/* Login status message. */}
+            {/* Login status */}
             {status && (
-                <div className="mb-4 text-center text-sm font-medium text-green-600">
+                <div className="mt-3 text-center text-sm font-medium text-emerald-400">
                     {status}
                 </div>
             )}
@@ -122,8 +139,7 @@ export default function Login({ status, canResetPassword }: Props) {
     );
 }
 
-// Shared login page layout.
 Login.layout = {
     title: 'Log in to your account',
-    description: 'Enter your email and password below to log in',
+    description: 'Access KalyeWatch to report, monitor, and help keep your community safe.',
 };

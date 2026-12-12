@@ -14,6 +14,12 @@ class PublicSafetyMapController extends Controller
      */
     private const MINIMUM_PUBLIC_GROUP_SIZE = 5;
 
+    /**
+     * Maximum distance allowed when matching an incident to one of
+     * multiple street segments that share the same name.
+     */
+    private const MAX_SEGMENT_MATCH_DISTANCE_METERS = 150.0;
+
     public function __invoke(): Response
     {
         // Load the street geometry prepared for Barangay Panghulo.
@@ -23,10 +29,7 @@ class PublicSafetyMapController extends Controller
             abort(500, 'The Panghulo street map data could not be found.');
         }
 
-        $streetData = json_decode(
-            File::get($streetFile),
-            true
-        );
+        $streetData = json_decode(File::get($streetFile), true);
 
         if (
             ! is_array($streetData) ||
@@ -36,63 +39,18 @@ class PublicSafetyMapController extends Controller
             abort(500, 'The Panghulo street map data is invalid.');
         }
 
-        // Retrieve verified incidents only.
-        // Exact coordinates, dates, descriptions, and reporter information
-        // are not included in the public response.
-        $incidents = Incident::query()
-            ->where('status', 'verified')
-            ->get([
-                'location_description',
-                'category',
-                'severity',
-            ]);
+        /*
+         * Prepare each GeoJSON feature independently.
+         * The feature ID distinguishes road segments with identical names.
+         */
+        $streetFeatures = [];
+        $featuresByStreet = [];
 
-        // Group verified statistics by normalized street name.
-        $statisticsByStreet = [];
-
-        foreach ($incidents as $incident) {
-            $streetKey = $this->normalizeStreetName(
-                $incident->location_description
-            );
-
-            // Ignore locations that cannot be matched to a named street.
-            if ($streetKey === '') {
-                continue;
-            }
-
-            if (! isset($statisticsByStreet[$streetKey])) {
-                $statisticsByStreet[$streetKey] = [
-                    'total' => 0,
-                    'categories' => [],
-                    'severities' => [],
-                ];
-            }
-
-            $statisticsByStreet[$streetKey]['total']++;
-
-            // Count incidents by category internally.
-            $category = $incident->category;
-
-            $statisticsByStreet[$streetKey]['categories'][$category] =
-                ($statisticsByStreet[$streetKey]['categories'][$category] ?? 0) + 1;
-
-            // Count incidents by severity internally.
-            $severity = $incident->severity ?: 'Not assigned';
-
-            $statisticsByStreet[$streetKey]['severities'][$severity] =
-                ($statisticsByStreet[$streetKey]['severities'][$severity] ?? 0) + 1;
-        }
-
-        // Prepare public street features.
-        // Multiple road segments with the same name share one statistic.
-        $streets = [];
-
-        foreach ($streetData['features'] as $feature) {
+        foreach ($streetData['features'] as $index => $feature) {
             $properties = $feature['properties'] ?? [];
             $geometry = $feature['geometry'] ?? null;
             $name = $properties['name'] ?? null;
 
-            // Only display named streets with valid line geometry.
             if (
                 ! is_string($name) ||
                 ! is_array($geometry) ||
@@ -105,17 +63,160 @@ class PublicSafetyMapController extends Controller
                 continue;
             }
 
+            $featureId = (string) (
+                $feature['id']
+                ?? $properties['@id']
+                ?? "street-feature-{$index}"
+            );
+
             $streetKey = $this->normalizeStreetName($name);
 
-            $statistics = $statisticsByStreet[$streetKey] ?? [
+            if ($streetKey === '') {
+                continue;
+            }
+
+            $street = [
+                'id' => $featureId,
+                'name' => $name,
+                'street_key' => $streetKey,
+                'road_type' => $properties['highway'] ?? 'unknown',
+                'geometry' => $geometry,
+            ];
+
+            $streetFeatures[] = $street;
+            $featuresByStreet[$streetKey][] = $street;
+        }
+
+        // Initialize independent statistics for every road feature.
+        $statisticsByFeature = [];
+
+        foreach ($streetFeatures as $street) {
+            $statisticsByFeature[$street['id']] = [
                 'total' => 0,
                 'categories' => [],
                 'severities' => [],
             ];
+        }
 
+        /*
+         * Retrieve verified incidents only.
+         * Coordinates are used internally for matching and are never
+         * returned as part of the public map response.
+         */
+        $incidents = Incident::query()
+            ->where('status', 'verified')
+            ->get([
+                'location_description',
+                'latitude',
+                'longitude',
+                'category',
+                'severity',
+            ]);
+
+        foreach ($incidents as $incident) {
+            $streetKey = $this->normalizeStreetName(
+                $incident->location_description
+            );
+
+            $candidates = $featuresByStreet[$streetKey] ?? [];
+
+            if (count($candidates) === 0) {
+                continue;
+            }
+
+            $selectedFeature = null;
+
+            /*
+             * Preserve existing name-based matching when there is
+             * only one road feature with the reported street name.
+             */
+            if (count($candidates) === 1) {
+                $selectedFeature = $candidates[0];
+            } else {
+                /*
+                 * Duplicate street names require coordinates so the
+                 * incident can be matched to the correct road segment.
+                 */
+                if (
+                    $incident->latitude === null ||
+                    $incident->longitude === null
+                ) {
+                    continue;
+                }
+
+                $nearestDistance = INF;
+
+                foreach ($candidates as $candidate) {
+                    $distance = $this->distanceToGeometryMeters(
+                        (float) $incident->latitude,
+                        (float) $incident->longitude,
+                        $candidate['geometry']
+                    );
+
+                    if ($distance < $nearestDistance) {
+                        $nearestDistance = $distance;
+                        $selectedFeature = $candidate;
+                    }
+                }
+
+                // Do not assign an incident too far from any candidate.
+                if (
+                    $nearestDistance >
+                    self::MAX_SEGMENT_MATCH_DISTANCE_METERS
+                ) {
+                    continue;
+                }
+            }
+
+            if ($selectedFeature === null) {
+                continue;
+            }
+
+            $featureId = $selectedFeature['id'];
+
+            // Count the incident only against its selected road segment.
+            $statisticsByFeature[$featureId]['total']++;
+
+            $category = $incident->category;
+
+            $statisticsByFeature[$featureId]['categories'][$category] =
+                ($statisticsByFeature[$featureId]['categories'][$category] ?? 0) + 1;
+
+            $severity = $incident->severity ?: 'Not assigned';
+
+            $statisticsByFeature[$featureId]['severities'][$severity] =
+                ($statisticsByFeature[$featureId]['severities'][$severity] ?? 0) + 1;
+        }
+
+        /*
+         * Prepare the public street features.
+         * Duplicate street names receive distinct display labels.
+         */
+        $streets = [];
+        $segmentCounters = [];
+
+        foreach ($streetFeatures as $street) {
+            $featureId = $street['id'];
+            $streetKey = $street['street_key'];
+
+            $sameNameCount = count($featuresByStreet[$streetKey]);
+
+            $displayName = $street['name'];
+
+            if ($sameNameCount > 1) {
+                $segmentCounters[$streetKey] =
+                    ($segmentCounters[$streetKey] ?? 0) + 1;
+
+                $displayName .= ' — Segment '
+                    .$segmentCounters[$streetKey]
+                    .' of '
+                    .$sameNameCount;
+            }
+
+            $statistics = $statisticsByFeature[$featureId];
             $total = $statistics['total'];
 
-            // Only disclose category labels with at least five reports.
+            // Only disclose categories with at least five incidents.
             $publicCategories = [];
 
             if ($total >= self::MINIMUM_PUBLIC_GROUP_SIZE) {
@@ -126,7 +227,7 @@ class PublicSafetyMapController extends Controller
                 }
             }
 
-            // Only disclose severity labels with at least five reports.
+            // Only disclose severity labels with at least five incidents.
             $publicSeverities = [];
 
             if ($total >= self::MINIMUM_PUBLIC_GROUP_SIZE) {
@@ -141,13 +242,13 @@ class PublicSafetyMapController extends Controller
             sort($publicSeverities);
 
             $streets[] = [
-                'name' => $name,
-                'road_type' => $properties['highway'] ?? 'unknown',
+                'id' => $featureId,
+                'name' => $street['name'],
+                'display_name' => $displayName,
+                'road_type' => $street['road_type'],
+                'geometry' => $street['geometry'],
 
-                // Public street geometry contains no incident coordinates.
-                'geometry' => $geometry,
-
-                // Only privacy-protected aggregate information is returned.
+                // Return only privacy-protected aggregate information.
                 'statistics' => [
                     'density_band' => $this->densityBand($total),
                     'categories' => $publicCategories,
@@ -167,7 +268,105 @@ class PublicSafetyMapController extends Controller
     }
 
     /**
-     * Convert an incident count into a broad public density range.
+     * Calculate the shortest distance from a point to a street geometry.
+     *
+     * Uses a local meter-based projection suitable for the small
+     * geographic area covered by Barangay Panghulo.
+     */
+    private function distanceToGeometryMeters(
+        float $latitude,
+        float $longitude,
+        array $geometry
+    ): float {
+        $lines = match ($geometry['type'] ?? null) {
+            'LineString' => [$geometry['coordinates'] ?? []],
+            'MultiLineString' => $geometry['coordinates'] ?? [],
+            default => [],
+        };
+
+        $metersPerLongitudeDegree =
+            111320.0 * cos(deg2rad($latitude));
+
+        $metersPerLatitudeDegree = 110574.0;
+
+        $pointX = $longitude * $metersPerLongitudeDegree;
+        $pointY = $latitude * $metersPerLatitudeDegree;
+
+        $minimumDistance = INF;
+
+        foreach ($lines as $line) {
+            if (! is_array($line) || count($line) < 2) {
+                continue;
+            }
+
+            for ($i = 0; $i < count($line) - 1; $i++) {
+                $start = $line[$i];
+                $end = $line[$i + 1];
+
+                if (
+                    ! is_array($start) ||
+                    ! is_array($end) ||
+                    count($start) < 2 ||
+                    count($end) < 2 ||
+                    ! is_numeric($start[0]) ||
+                    ! is_numeric($start[1]) ||
+                    ! is_numeric($end[0]) ||
+                    ! is_numeric($end[1])
+                ) {
+                    continue;
+                }
+
+                // Convert line endpoints to approximate meters.
+                $startX = (float) $start[0] *
+                    $metersPerLongitudeDegree;
+                $startY = (float) $start[1] *
+                    $metersPerLatitudeDegree;
+
+                $endX = (float) $end[0] *
+                    $metersPerLongitudeDegree;
+                $endY = (float) $end[1] *
+                    $metersPerLatitudeDegree;
+
+                $deltaX = $endX - $startX;
+                $deltaY = $endY - $startY;
+
+                $lengthSquared =
+                    ($deltaX * $deltaX) + ($deltaY * $deltaY);
+
+                if ($lengthSquared <= 0) {
+                    $closestX = $startX;
+                    $closestY = $startY;
+                } else {
+                    // Project the incident point onto the line segment.
+                    $position = (
+                        (($pointX - $startX) * $deltaX) +
+                        (($pointY - $startY) * $deltaY)
+                    ) / $lengthSquared;
+
+                    // Keep the projection inside the segment.
+                    $position = max(0.0, min(1.0, $position));
+
+                    $closestX = $startX + ($position * $deltaX);
+                    $closestY = $startY + ($position * $deltaY);
+                }
+
+                $distance = sqrt(
+                    (($pointX - $closestX) ** 2) +
+                    (($pointY - $closestY) ** 2)
+                );
+
+                $minimumDistance = min(
+                    $minimumDistance,
+                    $distance
+                );
+            }
+        }
+
+        return $minimumDistance;
+    }
+
+    /**
+     * Convert an incident count into a privacy-protected density range.
      */
     private function densityBand(int $count): string
     {
@@ -180,15 +379,20 @@ class PublicSafetyMapController extends Controller
     }
 
     /**
-     * Normalize street labels for consistent matching.
+     * Normalize street names for consistent matching.
      */
     private function normalizeStreetName(string $name): string
     {
         $normalized = mb_strtolower(trim($name));
 
-        // Replace punctuation with spaces and normalize repeated whitespace.
-        $normalized = preg_replace('/[^\p{L}\p{N}]+/u', ' ', $normalized);
+        $normalized = preg_replace(
+            '/[^\p{L}\p{N}]+/u',
+            ' ',
+            $normalized
+        );
 
-        return trim(preg_replace('/\s+/u', ' ', $normalized) ?? '');
+        return trim(
+            preg_replace('/\s+/u', ' ', $normalized) ?? ''
+        );
     }
 }

@@ -1,3 +1,4 @@
+
 import { Head, Link, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 
@@ -9,7 +10,6 @@ import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 
 export default function Register() {
-    // Keep the existing Laravel registration fields.
     const { data, setData, post, processing, errors, reset } = useForm({
         name: '',
         email: '',
@@ -17,7 +17,6 @@ export default function Register() {
         password_confirmation: '',
     });
 
-    // Submit registration using the existing Laravel endpoint.
     const submit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
 
@@ -28,44 +27,44 @@ export default function Register() {
 
     return (
         <>
-            <Head title="Register" />
+            <Head title="Create Account" />
 
-            <form onSubmit={submit} className="flex flex-col gap-6">
-                {/* Registration heading */}
-                <div className="grid gap-2 text-center">
-                    <h1 className="text-xl font-semibold tracking-tight">
-                        Create your KalyeWatch account
-                    </h1>
+            <form onSubmit={submit} className="flex flex-col gap-3">
 
-                    <p className="text-sm text-muted-foreground">
-                        Join your community and help make Barangay Panghulo
-                        safer.
-                    </p>
-                </div>
+                {/* Registration fields */}
+                <div className="grid gap-3">
 
-                <div className="grid gap-5">
                     {/* Full name */}
-                    <div className="grid gap-2">
-                        <Label htmlFor="name">Full name</Label>
+                    <div className="grid gap-1">
+                        <Label htmlFor="name" className="text-sm text-slate-100">
+                            Full name
+                        </Label>
 
                         <Input
                             id="name"
                             type="text"
                             autoComplete="name"
+                            autoFocus
                             placeholder="Enter your full name"
                             value={data.name}
                             onChange={(event) =>
                                 setData('name', event.target.value)
                             }
                             required
+                            className="h-9 rounded-xl border-slate-500/70 bg-white/5 text-sm text-white placeholder:text-slate-400 focus-visible:border-cyan-300 focus-visible:ring-cyan-300/30"
                         />
 
-                        <InputError message={errors.name} />
+                        <InputError
+                            message={errors.name}
+                            className="text-xs"
+                        />
                     </div>
 
                     {/* Email address */}
-                    <div className="grid gap-2">
-                        <Label htmlFor="email">Email address</Label>
+                    <div className="grid gap-1">
+                        <Label htmlFor="email" className="text-sm text-slate-100">
+                            Email address
+                        </Label>
 
                         <Input
                             id="email"
@@ -77,14 +76,20 @@ export default function Register() {
                                 setData('email', event.target.value)
                             }
                             required
+                            className="h-9 rounded-xl border-slate-500/70 bg-white/5 text-sm text-white placeholder:text-slate-400 focus-visible:border-cyan-300 focus-visible:ring-cyan-300/30"
                         />
 
-                        <InputError message={errors.email} />
+                        <InputError
+                            message={errors.email}
+                            className="text-xs"
+                        />
                     </div>
 
                     {/* Password */}
-                    <div className="grid gap-2">
-                        <Label htmlFor="password">Password</Label>
+                    <div className="grid gap-1">
+                        <Label htmlFor="password" className="text-sm text-slate-100">
+                            Password
+                        </Label>
 
                         <PasswordInput
                             id="password"
@@ -95,14 +100,21 @@ export default function Register() {
                                 setData('password', event.target.value)
                             }
                             required
+                            className="h-9 rounded-xl border-slate-500/70 bg-white/5 text-sm text-white placeholder:text-slate-400 focus-visible:border-cyan-300 focus-visible:ring-cyan-300/30"
                         />
 
-                        <InputError message={errors.password} />
+                        <InputError
+                            message={errors.password}
+                            className="text-xs"
+                        />
                     </div>
 
                     {/* Confirm password */}
-                    <div className="grid gap-2">
-                        <Label htmlFor="password_confirmation">
+                    <div className="grid gap-1">
+                        <Label
+                            htmlFor="password_confirmation"
+                            className="text-sm text-slate-100"
+                        >
                             Confirm password
                         </Label>
 
@@ -118,53 +130,51 @@ export default function Register() {
                                 )
                             }
                             required
+                            className="h-9 rounded-xl border-slate-500/70 bg-white/5 text-sm text-white placeholder:text-slate-400 focus-visible:border-cyan-300 focus-visible:ring-cyan-300/30"
                         />
                     </div>
 
-                    {/* Register button */}
-                    <Button
-                        type="submit"
-                        className="mt-2 w-full"
-                        disabled={processing}
-                    >
-                        {processing && <Spinner />}
-                        Create Account
-                    </Button>
                 </div>
 
-                {/* Login navigation */}
-                <div className="relative">
-                    <div className="absolute inset-0 flex items-center">
-                        <span className="w-full border-t" />
-                    </div>
+                {/* Create account button */}
+                <Button
+                    type="submit"
+                    disabled={processing}
+                    className="mt-1 h-10 w-full rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 font-semibold text-white shadow-lg shadow-blue-500/20 transition-all hover:from-cyan-400 hover:to-blue-500"
+                >
+                    {processing && <Spinner />}
+                    Create Account
+                </Button>
 
-                    <div className="relative flex justify-center text-xs uppercase">
-                        <span className="bg-background px-2 text-muted-foreground">
-                            Already registered?
-                        </span>
-                    </div>
+                {/* Login navigation */}
+                <div className="flex items-center gap-3 pt-1">
+                    <span className="h-px flex-1 bg-white/10" />
+
+                    <span className="text-xs text-slate-400">
+                        Already have an account?
+                    </span>
+
+                    <span className="h-px flex-1 bg-white/10" />
                 </div>
 
                 <Button
+                    asChild
                     type="button"
                     variant="outline"
-                    className="w-full"
-                    asChild
+                    className="h-9 w-full rounded-xl border-cyan-400/60 bg-white/[0.02] text-slate-100 hover:bg-cyan-400/10 hover:text-white"
                 >
-                    <Link href="/login">Log in to your account</Link>
+                    <Link href="/login">
+                        Log in to your account
+                    </Link>
                 </Button>
 
-                <p className="text-center text-xs text-muted-foreground">
-                    By registering, you agree to help maintain a safer community
-                    through responsible incident reporting.
-                </p>
             </form>
         </>
     );
 }
 
-// Use the same shared authentication layout as the Login page.
+// Uses the same shared authentication layout and footer as Login.
 Register.layout = {
-    title: 'Create an account',
-    description: 'Register to access KalyeWatch community safety features.',
+    title: 'Create your account',
+    description: 'Join your community and help make Panghulo safer.',
 };

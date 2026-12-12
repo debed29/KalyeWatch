@@ -11,7 +11,7 @@ class PasswordUpdateRequest extends FormRequest
     use PasswordValidationRules;
 
     /**
-     * Get the validation rules that apply to the request.
+     * Get the rules that apply to the password update request.
      *
      * @return array<string, ValidationRule|array<mixed>|string>
      */
@@ -19,7 +19,13 @@ class PasswordUpdateRequest extends FormRequest
     {
         return [
             'current_password' => $this->currentPasswordRules(),
+
             'password' => $this->passwordRules(),
+
+            'email_verification_code' => [
+                'required',
+                'digits:6',
+            ],
         ];
     }
 }

@@ -16,14 +16,16 @@ import {
 
 import type { BreadcrumbItem as BreadcrumbItemType } from '@/types';
 
-// Define the structure of a database notification.
 type NotificationItem = {
     id: string;
     read_at: string | null;
     data: {
-        incident_id: number;
-        category: string;
-        status: string;
+        alert_type?: string;
+        incident_id?: number;
+        category?: string;
+        status?: string;
+        severity?: string;
+        priority?: string;
         reason?: string | null;
         message?: string;
     };
@@ -51,10 +53,10 @@ export function AppSidebarHeader({
     // Track the notification dropdown's open state.
     const [open, setOpen] = useState(false);
 
-    // Mark a notification as read when selected.
-    const markAsRead = (id: string) => {
-        router.patch(
-            `/notifications/${id}/read`,
+    // Open the related incident or safety map.
+    const openNotification = (id: string) => {
+        router.post(
+            `/notifications/${id}/open`,
             {},
             {
                 preserveScroll: true,
@@ -127,41 +129,61 @@ export function AppSidebarHeader({
 
                     {/* Display recent notifications. */}
                     {notifications.length > 0 ? (
-                        notifications.map((notification) => (
-                            <DropdownMenuItem
-                                key={notification.id}
-                                onSelect={() => {
-                                    if (!notification.read_at) {
-                                        markAsRead(notification.id);
-                                    } else {
-                                        setOpen(false);
+                        notifications.map((notification) => {
+                            const isSafetyAlert =
+                                notification.data.alert_type ===
+                                'community_safety_alert';
+
+                            return (
+                                <DropdownMenuItem
+                                    key={notification.id}
+                                    onSelect={() =>
+                                        openNotification(notification.id)
                                     }
-                                }}
-                                className="flex cursor-pointer flex-col items-start gap-1 py-3 whitespace-normal"
-                            >
-                                <div className="flex w-full items-center justify-between gap-2">
-                                    <span className="font-medium">
-                                        {notification.data.category}
+                                    className="flex cursor-pointer flex-col items-start gap-2 py-4 whitespace-normal"
+                                >
+                                    <div className="flex w-full items-center justify-between gap-2">
+                                        <span className="font-semibold">
+                                            {notification.data.category ??
+                                                'Incident Notification'}
+                                        </span>
+
+                                        {!notification.read_at && (
+                                            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-900 dark:text-emerald-200">
+                                                New
+                                            </span>
+                                        )}
+                                    </div>
+
+                                    <span className="text-xs text-muted-foreground">
+                                        {notification.data.message ??
+                                            'You have a new KalyeWatch update.'}
                                     </span>
 
-                                    {/* Highlight unread notifications. */}
-                                    {!notification.read_at && (
-                                        <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-semibold text-blue-700 dark:bg-blue-900 dark:text-blue-200">
-                                            New
+                                    {notification.data.status && (
+                                        <span className="text-xs text-muted-foreground">
+                                            Status:{' '}
+                                            {notification.data.status.replaceAll(
+                                                '_',
+                                                ' ',
+                                            )}
                                         </span>
                                     )}
-                                </div>
 
-                                <span className="text-xs text-muted-foreground">
-                                    {notification.data.message ??
-                                        `Your ${notification.data.category} report has been updated.`}
-                                </span>
+                                    {notification.data.severity && (
+                                        <span className="text-xs text-muted-foreground">
+                                            Severity: {notification.data.severity}
+                                        </span>
+                                    )}
 
-                                <span className="text-xs text-muted-foreground">
-                                    Status: {notification.data.status}
-                                </span>
-                            </DropdownMenuItem>
-                        ))
+                                    <span className="text-xs font-semibold text-emerald-500">
+                                        {isSafetyAlert
+                                            ? 'View Safety Map →'
+                                            : 'View Incident Report →'}
+                                    </span>
+                                </DropdownMenuItem>
+                            );
+                        })
                     ) : (
                         <div className="px-4 py-6 text-center text-sm text-muted-foreground">
                             No notifications yet.

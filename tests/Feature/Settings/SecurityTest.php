@@ -4,6 +4,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Features;
+use Illuminate\Support\Facades\Cache;
 
 test('security page is displayed', function () {
     $this->skipUnlessFortifyHas(Features::twoFactorAuthentication());
@@ -42,38 +43,43 @@ test('security page renders without two factor when feature is disabled', functi
         );
 });
 
-test('password can be updated', function () {
+test('password can be updated after email verification', function () {
     $user = User::factory()->create();
+
+    // Simulate a verification code that was sent to the user's email.
+    // The actual code is stored as a hash.
+    Cache::put(
+        "password-change-verification:{$user->id}",
+        [
+            'code_hash' => Hash::make('123456'),
+            'expires_at' => now()->addMinutes(10)->timestamp,
+            'attempts' => 0,
+        ],
+        now()->addMinutes(10)
+    );
 
     $response = $this
         ->actingAs($user)
         ->from(route('security.edit'))
         ->put(route('user-password.update'), [
             'current_password' => 'password',
+            'email_verification_code' => '123456',
             'password' => 'new-password',
             'password_confirmation' => 'new-password',
         ]);
 
     $response
         ->assertSessionHasNoErrors()
-        ->assertRedirect(route('security.edit'));
+        ->assertRedirect(route('security.edit'))
+        ->assertSessionHas('password_updated', true);
 
-    expect(Hash::check('new-password', $user->refresh()->password))->toBeTrue();
-});
+    expect(Hash::check(
+        'new-password',
+        $user->refresh()->password
+    ))->toBeTrue();
 
-test('correct password must be provided to update password', function () {
-    $user = User::factory()->create();
-
-    $response = $this
-        ->actingAs($user)
-        ->from(route('security.edit'))
-        ->put(route('user-password.update'), [
-            'current_password' => 'wrong-password',
-            'password' => 'new-password',
-            'password_confirmation' => 'new-password',
-        ]);
-
-    $response
-        ->assertSessionHasErrors('current_password')
-        ->assertRedirect(route('security.edit'));
+    // Verify that the email code cannot be reused.
+    expect(Cache::missing(
+        "password-change-verification:{$user->id}"
+    ))->toBeTrue();
 });

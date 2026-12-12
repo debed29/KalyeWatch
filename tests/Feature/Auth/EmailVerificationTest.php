@@ -50,7 +50,7 @@ test('email can be verified', function () {
 
     expect($user->fresh()->hasVerifiedEmail())->toBeTrue();
 
-    // Verification now redirects directly to the main dashboard.
+// Verification redirects to the email verification success page.
     $response->assertRedirect('/email/verified');
 });
 

@@ -12,60 +12,74 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PublicSafetyMapController;
 use Illuminate\Support\Facades\Route;
 
-Route::inertia('/', 'welcome')->name('home');
+        Route::inertia('/', 'welcome')->name('home');
 
-// Email verification success page.
-Route::inertia('/email/verified', 'auth/email-verified')
-    ->name('verification.success');
+        // Email verification success page.
+        // This route must remain public because the user is logged out after verification.
+        Route::inertia('/email/verified', 'auth/email-verified')
+            ->name('verification.success');
 
-// Authenticated and verified users can access their own incident reports.
-Route::middleware(['auth', 'verified'])->group(function () {
-    // Display the dashboard without requiring a team slug.
-    Route::get('/dashboard', DashboardController::class)
-        ->name('dashboard');
+        // Authenticated and verified users can access their own incident reports.
+        Route::middleware(['auth', 'verified'])->group(function () {
 
-    Route::get('/incidents', [
+        // Display the dashboard without requiring a team slug.
+        Route::get('/dashboard', DashboardController::class)
+            ->name('dashboard');
+
+        // Community incident reports.
+        Route::get('/incidents', [
+            IncidentController::class,
+            'index',
+        ])->name('incidents.index');
+
+        Route::get('/incidents/create', [
+            IncidentController::class,
+            'create',
+        ])->name('incidents.create');
+        Route::get('/incidents/{incident}', [
         IncidentController::class,
-        'index',
-    ])->name('incidents.index');
+        'show',
+    ])->whereNumber('incident')->name('incidents.show');
+        Route::get('/incidents/{incident}', [
+            IncidentController::class,
+            'show',
+        ])->whereNumber('incident')->name('incidents.show');
+        Route::post('/incidents', [
+            IncidentController::class,
+            'store',
+        ])->name('incidents.store');
+        Route::post('/notifications/{id}/open', [
+            NotificationController::class,
+            'open',
+        ])->name('notifications.open');
+        // Display notifications and manage their read status.
+        Route::get('/notifications', [
+            NotificationController::class,
+            'index',
+        ])->name('notifications.index');
 
-    Route::get('/incidents/create', [
-        IncidentController::class,
-        'create',
-    ])->name('incidents.create');
+        Route::patch('/notifications/{id}/read', [
+            NotificationController::class,
+            'markAsRead',
+        ])->name('notifications.read');
 
-    Route::post('/incidents', [
-        IncidentController::class,
-        'store',
-    ])->name('incidents.store');
+        Route::patch('/notifications/read-all', [
+            NotificationController::class,
+            'markAllAsRead',
+        ])->name('notifications.read-all');
+    });
+    
+        // Public safety map remains accessible without signing in.
+        Route::get('/safety-map', PublicSafetyMapController::class)
+            ->name('safety-map.index');
 
-    // Display notifications and manage their read status.
-    Route::get('/notifications', [
-        NotificationController::class,
-        'index',
-    ])->name('notifications.index');
+        // Only authenticated and verified users can access admin routes.
+        // Individual controllers enforce administrator role authorization.
+        Route::middleware(['auth', 'verified'])
+            ->prefix('admin')
+            ->name('admin.')
+            ->group(function () {
 
-    Route::patch('/notifications/{id}/read', [
-        NotificationController::class,
-        'markAsRead',
-    ])->name('notifications.read');
-
-    Route::patch('/notifications/read-all', [
-        NotificationController::class,
-        'markAllAsRead',
-    ])->name('notifications.read-all');
-});
-
-// Public safety map remains accessible without signing in.
-Route::get('/safety-map', PublicSafetyMapController::class)
-    ->name('safety-map.index');
-
-// Only authenticated and verified users can access admin routes.
-// Individual controllers enforce administrator role authorization.
-Route::middleware(['auth', 'verified'])
-    ->prefix('admin')
-    ->name('admin.')
-    ->group(function () {
         // Display administrator-only incident analytics.
         Route::get('/analytics', IncidentAnalyticsController::class)
             ->name('analytics');
@@ -81,6 +95,7 @@ Route::middleware(['auth', 'verified'])
             UserRoleAuditTrailController::class,
             'index',
         ])->name('user-role-audit-trail.index');
+
         // Display the administrator user directory.
         Route::get('/users', [
             UserManagementController::class,

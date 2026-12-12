@@ -20,6 +20,8 @@ Route::middleware(['auth'])->group(function () {
 });
 
 // Additional settings require email verification.
+
+// Additional settings require email verification.
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('settings/profile', [
         ProfileController::class,
@@ -31,6 +33,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
         'edit',
     ])->name('security.edit');
 
+    // Send the password change verification code to the user's email.
+    Route::post('settings/password/verification-code', [
+        SecurityController::class,
+        'sendVerificationCode',
+    ])
+        ->middleware('throttle:3,1')
+        ->name('user-password.verification-code');
+
+    // Update the password only after email verification.
     Route::put('settings/password', [
         SecurityController::class,
         'update',

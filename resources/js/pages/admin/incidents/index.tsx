@@ -11,7 +11,7 @@ type Reporter = {
 type IncidentImage = {
     id: number;
     incident_id: number;
-};
+};  
 
 type Incident = {
     id: number;
@@ -157,7 +157,12 @@ function IncidentReviewCard({ incident }: { incident: Incident }) {
                             day: 'numeric',
                         })}
                     </p>
-
+                    <Link
+                        href={`/incidents/${incident.id}`}
+                        className="rounded-lg border border-emerald-700 px-3 py-2 text-xs font-semibold text-emerald-400 transition hover:bg-emerald-900/30"
+                    >
+                        View Details & History →
+                    </Link>
                     {incident.incident_time && (
                         <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
                             Time: {incident.incident_time}

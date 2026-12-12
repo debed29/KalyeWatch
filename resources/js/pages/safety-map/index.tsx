@@ -1,3 +1,4 @@
+
 import { Head } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LayerGroup, Map as LeafletMap } from 'leaflet';
@@ -24,9 +25,11 @@ type StreetStatistics = {
     severities: string[];
 };
 
-// Represents one street feature from the Panghulo GeoJSON file.
+// Represents one individual street feature from the GeoJSON file.
 type Street = {
+    id: string;
     name: string;
+    display_name: string;
     road_type: string;
     geometry: StreetGeometry;
     statistics: StreetStatistics;
@@ -40,7 +43,13 @@ type Props = {
 // Initial map position: Barangay Panghulo, Malabon City.
 const CENTER: [number, number] = [14.6872, 120.9547];
 
-const SEVERITIES = ['Low', 'Moderate', 'High', 'Critical', 'Not assigned'];
+const SEVERITIES = [
+    'Low',
+    'Moderate',
+    'High',
+    'Critical',
+    'Not assigned',
+];
 
 // Choose a heat color based on the privacy-protected density range.
 function getStreetColor(densityBand: DensityBand): string {
@@ -95,12 +104,13 @@ export default function SafetyMap({
     const [selectedCategory, setSelectedCategory] = useState('all');
     const [selectedSeverity, setSelectedSeverity] = useState('all');
 
-    // Remember the selected street.
-    const [selectedStreetName, setSelectedStreetName] = useState<string | null>(
+    // Store the unique GeoJSON feature ID of the selected street.
+    // This prevents duplicate street names from sharing selections.
+    const [selectedStreetId, setSelectedStreetId] = useState<string | null>(
         null,
     );
 
-    // Build category options using only publicly disclosable categories.
+    // Build category options using publicly disclosable information.
     const categories = useMemo(() => {
         return [
             ...new Set(
@@ -109,7 +119,7 @@ export default function SafetyMap({
         ].sort((a, b) => a.localeCompare(b));
     }, [streets]);
 
-    // Apply search and privacy-protected statistics filters.
+    // Apply search and privacy-protected street filters.
     const filteredStreets = useMemo(() => {
         const searchTerm = search.trim().toLowerCase();
 
@@ -130,42 +140,35 @@ export default function SafetyMap({
         });
     }, [streets, search, selectedCategory, selectedSeverity]);
 
-    // Show unique matching street suggestions while typing.
+    // Show individual matching street features in search suggestions.
+    // Duplicate names remain separate because each feature has its own ID.
     const streetSuggestions = useMemo(() => {
         if (!search.trim()) {
             return [];
         }
 
-        const uniqueStreets = new Map<string, Street>();
-
-        filteredStreets.forEach((street) => {
-            if (!uniqueStreets.has(street.name)) {
-                uniqueStreets.set(street.name, street);
-            }
-        });
-
-        return Array.from(uniqueStreets.values()).slice(0, 6);
+        return filteredStreets.slice(0, 6);
     }, [filteredStreets, search]);
 
-    // Find the selected street.
+    // Find the selected street by its unique GeoJSON ID.
     const selectedStreet = useMemo(() => {
-        if (!selectedStreetName) {
+        if (!selectedStreetId) {
             return null;
         }
 
         return (
             filteredStreets.find(
-                (street) => street.name === selectedStreetName,
+                (street) => street.id === selectedStreetId,
             ) ?? null
         );
-    }, [filteredStreets, selectedStreetName]);
+    }, [filteredStreets, selectedStreetId]);
 
     // Reset search and filters.
     function resetFilters() {
         setSearch('');
         setSelectedCategory('all');
         setSelectedSeverity('all');
-        setSelectedStreetName(null);
+        setSelectedStreetId(null);
     }
 
     // Enter or leave browser fullscreen mode.
@@ -187,14 +190,16 @@ export default function SafetyMap({
         }
     }
 
-    // Synchronize React state with the browser fullscreen controls.
+    // Synchronize React state with browser fullscreen controls.
     useEffect(() => {
         function handleFullscreenChange() {
             const fullscreenContainer = mapElement.current?.parentElement;
 
-            setIsFullscreen(document.fullscreenElement === fullscreenContainer);
+            setIsFullscreen(
+                document.fullscreenElement === fullscreenContainer,
+            );
 
-            // Leaflet needs to recalculate its dimensions after fullscreen.
+            // Leaflet recalculates its dimensions after fullscreen changes.
             window.setTimeout(() => {
                 mapRef.current?.invalidateSize({ pan: false });
             }, 150);
@@ -204,7 +209,10 @@ export default function SafetyMap({
             }, 500);
         }
 
-        document.addEventListener('fullscreenchange', handleFullscreenChange);
+        document.addEventListener(
+            'fullscreenchange',
+            handleFullscreenChange,
+        );
 
         return () => {
             document.removeEventListener(
@@ -214,7 +222,7 @@ export default function SafetyMap({
         };
     }, []);
 
-    // Initialize the Leaflet map once when the page loads.
+    // Initialize the Leaflet map.
     useEffect(() => {
         let cancelled = false;
         let createdMap: LeafletMap | null = null;
@@ -234,7 +242,7 @@ export default function SafetyMap({
                 zoomAnimation: true,
             });
 
-            // Load the OpenStreetMap background tiles.
+            // Load OpenStreetMap background tiles.
             L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
                 maxZoom: 20,
                 attribution:
@@ -245,7 +253,7 @@ export default function SafetyMap({
             streetLayerRef.current = L.layerGroup().addTo(createdMap);
             mapRef.current = createdMap;
 
-            // Collect all street coordinates to determine map bounds.
+            // Collect coordinates to determine initial map bounds.
             const allLatLngs: [number, number][] = [];
 
             streets.forEach((street) => {
@@ -310,7 +318,8 @@ export default function SafetyMap({
             layer.clearLayers();
 
             filteredStreets.forEach((street) => {
-                const isSelected = street.name === selectedStreetName;
+                // Compare unique feature IDs, not street names.
+                const isSelected = street.id === selectedStreetId;
 
                 const color = isSelected
                     ? '#2563eb'
@@ -333,8 +342,9 @@ export default function SafetyMap({
                         interactive: true,
                     });
 
+                    // Select only this individual GeoJSON feature.
                     hitArea.on('click', () => {
-                        setSelectedStreetName(street.name);
+                        setSelectedStreetId(street.id);
                     });
 
                     hitArea.addTo(layer);
@@ -363,9 +373,9 @@ export default function SafetyMap({
         return () => {
             cancelled = true;
         };
-    }, [filteredStreets, mapReady, selectedStreetName]);
+    }, [filteredStreets, mapReady, selectedStreetId]);
 
-    // Zoom toward the selected street.
+    // Zoom toward the selected individual street segment.
     useEffect(() => {
         let cancelled = false;
 
@@ -401,7 +411,7 @@ export default function SafetyMap({
         };
     }, [selectedStreet]);
 
-    // Keep Leaflet sized correctly when the map container changes size.
+    // Keep Leaflet sized correctly when its container changes size.
     useEffect(() => {
         const element = mapElement.current;
 
@@ -539,7 +549,7 @@ export default function SafetyMap({
                                     value={search}
                                     onChange={(event) => {
                                         setSearch(event.target.value);
-                                        setSelectedStreetName(null);
+                                        setSelectedStreetId(null);
                                     }}
                                     placeholder="Type a street name..."
                                     autoComplete="off"
@@ -548,38 +558,31 @@ export default function SafetyMap({
 
                                 {streetSuggestions.length > 0 && (
                                     <ul className="absolute top-full left-0 z-[1100] mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-xl dark:border-gray-700 dark:bg-gray-900">
-                                        {streetSuggestions.map(
-                                            (street, index) => (
-                                                <li
-                                                    key={`${street.name}-${index}`}
+                                        {streetSuggestions.map((street) => (
+                                            <li key={street.id}>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setSearch(street.name);
+                                                        setSelectedStreetId(
+                                                            street.id,
+                                                        );
+                                                    }}
+                                                    className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm text-gray-800 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800"
                                                 >
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => {
-                                                            setSearch(
-                                                                street.name,
-                                                            );
-                                                            setSelectedStreetName(
-                                                                street.name,
-                                                            );
-                                                        }}
-                                                        className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm text-gray-800 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800"
-                                                    >
-                                                        <span>
-                                                            {street.name}
-                                                        </span>
+                                                    <span>
+                                                        {street.display_name}
+                                                    </span>
 
-                                                        <span className="text-xs text-gray-500">
-                                                            {getDensityLabel(
-                                                                street
-                                                                    .statistics
-                                                                    .density_band,
-                                                            )}
-                                                        </span>
-                                                    </button>
-                                                </li>
-                                            ),
-                                        )}
+                                                    <span className="text-xs text-gray-500">
+                                                        {getDensityLabel(
+                                                            street.statistics
+                                                                .density_band,
+                                                        )}
+                                                    </span>
+                                                </button>
+                                            </li>
+                                        ))}
                                     </ul>
                                 )}
                             </div>
@@ -728,7 +731,7 @@ export default function SafetyMap({
                                             </p>
 
                                             <h3 className="mt-1 text-base font-bold text-gray-900 dark:text-white">
-                                                {selectedStreet.name}
+                                                {selectedStreet.display_name}
                                             </h3>
 
                                             <p className="text-xs text-gray-500 dark:text-gray-400">
@@ -740,7 +743,7 @@ export default function SafetyMap({
                                         <button
                                             type="button"
                                             onClick={() =>
-                                                setSelectedStreetName(null)
+                                                setSelectedStreetId(null)
                                             }
                                             className="shrink-0 rounded-md border border-gray-300 px-2 py-1 text-xs text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
                                         >
@@ -828,8 +831,8 @@ export default function SafetyMap({
                                     <p className="mt-1 text-xs leading-5 text-gray-600 dark:text-gray-400">
                                         Tap a street line to view its
                                         privacy-protected verified incident
-                                        information. The clickable area is wider
-                                        than the visible line.
+                                        information. Each road segment is
+                                        selected independently.
                                     </p>
 
                                     <p className="mt-2 text-xs font-semibold text-gray-700 dark:text-gray-300">

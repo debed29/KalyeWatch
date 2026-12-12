@@ -20,9 +20,9 @@ class IncidentController extends Controller
      */
     public function index(Request $request): Response
     {
+        
         $incidents = Incident::query()
             ->where('user_id', $request->user()->id)
-            ->with(['statusHistories.actor:id,name'])
             ->latest()
             ->paginate(10)
             ->withQueryString();
@@ -31,7 +31,33 @@ class IncidentController extends Controller
             'incidents' => $incidents,
         ]);
     }
+    /**
+     * Display one incident report belonging to the authenticated user.
+     */
+/**
+ * Display one incident and its status history.
+ * Accessible only to the report owner or an administrator.
+ */
+public function show(
+    Request $request,
+    Incident $incident
+): Response {
+    $user = $request->user();
 
+    $isAdministrator = $user->role === 'administrator';
+
+    abort_unless(
+        $isAdministrator || $incident->user_id === $user->id,
+        403
+    );
+
+    $incident->load('statusHistories.actor:id,name');
+
+    return Inertia::render('incidents/show', [
+        'incident' => $incident,
+        'isAdministrator' => $isAdministrator,
+    ]);
+}
     /**
      * Display the incident submission form.
      */
